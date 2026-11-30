@@ -33,6 +33,21 @@ def find_active_extension_job(
     return query.populate_existing().first()
 
 
+def find_latest_extension_job(
+    db: Session, request_id: UUID, user_id: UUID
+) -> Job | None:
+    return (
+        db.query(Job)
+        .filter(
+            Job.user_id == user_id,
+            Job.job_type == JOB_TYPE_EXTEND_QUESTIONS,
+            Job.request_data["existing_request_id"].astext == str(request_id),
+        )
+        .order_by(Job.created_at.desc(), Job.id.desc())
+        .first()
+    )
+
+
 def expire_extension_jobs(db: Session, request_id: UUID, user_id: UUID) -> None:
     _unfinished_extension_jobs(db, request_id, user_id).filter(
         Job.updated_at <= func.clock_timestamp() - EXTENSION_JOB_TIMEOUT

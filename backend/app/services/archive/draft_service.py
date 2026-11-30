@@ -7,9 +7,11 @@ from sqlalchemy.orm import Session
 from ...models.archive_models import AcceptArchiveDraftsRequest
 from ...models.finalization_models import FinalQuestion
 from ...models.generate_models import GeneratedQuestion as DraftPreview
-from ...models.sql_models import GeneratedQuestion, GenerationRequest, Job
+from ...models.sql_models import GeneratedQuestion, GenerationRequest, Job, Question
+from ...persistence.archive_repo import get_question_by_id
 from ...persistence.job_repository import (
-    ACTIVE_JOB_STATUSES, find_active_extension_job, get_job, lock_question_collection, update_job,
+    ACTIVE_JOB_STATUSES, find_active_extension_job, find_latest_extension_job, get_job,
+    lock_question_collection, update_job,
 )
 from ...persistence.question_repo import (
     delete_generated_questions_by_ids, delete_generated_questions_by_request,
@@ -32,21 +34,44 @@ def load_question_collection(
     return collection
 
 
-def list_archive_drafts(db: Session, request_id: UUID, user_id: UUID) -> list[DraftPreview]:
+def _to_draft_preview(item: GeneratedQuestion | Question) -> DraftPreview:
+    return DraftPreview(
+        id=item.id, question=item.stem, type=item.type, difficulty=item.difficulty,
+        choices=item.choices, correct_index=item.correct_index,
+        correct_indices=item.correct_indices, answer=item.answer, rationale=item.rationale,
+    )
+
+
+def _extract_target_question_id(job: Job | None) -> UUID | None:
+    if job is None or not isinstance(job.request_data, dict):
+        return None
+    raw = job.request_data.get("target_question_id")
+    if not raw:
+        return None
+    try:
+        return UUID(str(raw))
+    except ValueError:
+        return None
+
+
+def list_archive_drafts_with_target(
+    db: Session, request_id: UUID, user_id: UUID,
+) -> tuple[list[DraftPreview], UUID | None]:
     try:
         load_question_collection(db, request_id, user_id, lock=True)
-        if find_active_extension_job(db, request_id, user_id, include_expired=True):
-            return []
-        return [
-            DraftPreview(
-                id=draft.id, question=draft.stem, type=draft.type, difficulty=draft.difficulty,
-                choices=draft.choices, correct_index=draft.correct_index,
-                correct_indices=draft.correct_indices, answer=draft.answer, rationale=draft.rationale,
-            )
-            for draft in get_generated_questions_by_request(db, request_id)
-        ]
+        active_job = find_active_extension_job(db, request_id, user_id, include_expired=True)
+        if active_job:
+            return [], _extract_target_question_id(active_job)
+        latest_job = find_latest_extension_job(db, request_id, user_id)
+        drafts = [_to_draft_preview(draft) for draft in get_generated_questions_by_request(db, request_id)]
+        return drafts, _extract_target_question_id(latest_job)
     finally:
         db.rollback()
+
+
+def list_archive_drafts(db: Session, request_id: UUID, user_id: UUID) -> list[DraftPreview]:
+    drafts, _ = list_archive_drafts_with_target(db, request_id, user_id)
+    return drafts
 
 
 def _load_selected_drafts(
@@ -90,6 +115,36 @@ def accept_archive_drafts(
         if getattr(exc.orig, "pgcode", None) == "23503" and payload.course_ids:
             raise HTTPException(404, "Course not found") from exc
         raise
+    except Exception:
+        db.rollback()
+        raise
+
+
+def replace_archive_question(
+    db: Session, question_id: UUID, user_id: UUID, generated_question_id: UUID,
+) -> tuple[UUID, DraftPreview]:
+    try:
+        question = get_question_by_id(db, question_id)
+        if question is None:
+            raise HTTPException(404, "Question not found.")
+
+        drafts = _load_selected_drafts(db, question.request_id, user_id, [generated_question_id])
+        draft = drafts[0]
+        if draft.type != question.type:
+            raise HTTPException(422, "Draft type does not match the target question type.")
+
+        # ID, Typ, Schwierigkeit und LV-Zuordnung der bestehenden Frage bleiben erhalten.
+        question.prompt_id = draft.prompt_id
+        question.stem = draft.stem
+        question.choices = draft.choices
+        question.correct_index = draft.correct_index
+        question.correct_indices = draft.correct_indices
+        question.answer = draft.answer
+        question.rationale = draft.rationale
+
+        _delete_selection(db, question.request_id, [draft.id])
+        db.commit()
+        return question.request_id, _to_draft_preview(question)
     except Exception:
         db.rollback()
         raise

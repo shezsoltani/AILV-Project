@@ -51,6 +51,15 @@ def get_archive_questions(
     return generation_request, questions
 
 
+def get_question_by_id(
+    db: Session, question_id: UUID, *, lock: bool = False
+) -> Question | None:
+    query = db.query(Question).filter(Question.id == question_id)
+    if lock:
+        query = query.with_for_update()
+    return query.first()
+
+
 def get_questions_by_request_id(db: Session, request_id: UUID) -> List[Question]:
     return (
         db.query(Question)

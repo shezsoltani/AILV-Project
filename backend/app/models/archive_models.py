@@ -57,6 +57,18 @@ class ArchiveDeleteResponse(BaseModel):
 class ArchiveDraftsResponse(BaseModel):
     request_id: UUID
     drafts: list[GeneratedQuestion]
+    target_question_id: Optional[UUID] = None
+
+
+class ReplaceArchiveQuestionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    generated_question_id: UUID
+
+
+class ReplaceArchiveQuestionResponse(BaseModel):
+    request_id: UUID
+    question_id: UUID
+    question: GeneratedQuestion
 
 
 class ArchiveDraftSelection(BaseModel):

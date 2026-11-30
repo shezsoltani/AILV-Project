@@ -158,3 +158,55 @@ def test_overlapping_requests_get_separate_sessions():
     finally:
         second.close()
         first.close()
+
+
+def test_regenerate_starts_single_question_job_with_fixed_type_difficulty_and_target(
+    start_dependencies, monkeypatch,
+):
+    db, user, _, find_job, create_job = start_dependencies
+    collection_id, question_id = uuid4(), uuid4()
+    question = SimpleNamespace(
+        id=question_id, request_id=collection_id, type="MCQ", difficulty="hard",
+    )
+    monkeypatch.setattr(routes, "get_question_by_id", Mock(return_value=question))
+    tasks = BackgroundTasks()
+
+    result = routes.regenerate_question(question_id, tasks, db, user)
+
+    find_job.assert_called_once_with(db, collection_id, user.id, include_expired=True)
+    routes.delete_generated_questions_by_request.assert_called_once_with(db, collection_id)
+    request_data = create_job.call_args.args[3]
+    assert create_job.call_args.args[2] == JOB_TYPE_EXTEND_QUESTIONS
+    assert request_data["existing_request_id"] == str(collection_id)
+    assert request_data["target_question_id"] == str(question_id)
+    assert request_data["generation_request"]["count"] == 1
+    assert request_data["generation_request"]["types"] == ["MCQ"]
+    assert request_data["generation_request"]["difficulty_distribution"] == {"hard": 100}
+    assert result.job_id == create_job.return_value.id
+    assert tasks.tasks[0].func is routes.run_questions_job
+    assert tasks.tasks[0].args == (result.job_id, request_data, user.id)
+
+
+@pytest.mark.parametrize("scenario, expected_status", [
+    ("missing_question", 404),
+    ("foreign_question", 403),
+])
+def test_regenerate_rejects_unknown_and_foreign_questions(
+    start_dependencies, monkeypatch, scenario, expected_status,
+):
+    db, user, locked_query, find_job, create_job = start_dependencies
+    if scenario == "missing_question":
+        monkeypatch.setattr(routes, "get_question_by_id", Mock(return_value=None))
+    else:
+        question = SimpleNamespace(
+            id=uuid4(), request_id=uuid4(), type="SCQ", difficulty="easy",
+        )
+        monkeypatch.setattr(routes, "get_question_by_id", Mock(return_value=question))
+        locked_query.first.return_value.user_id = uuid4()
+
+    with pytest.raises(HTTPException) as error:
+        routes.regenerate_question(uuid4(), BackgroundTasks(), db, user)
+
+    assert error.value.status_code == expected_status
+    find_job.assert_not_called()
+    create_job.assert_not_called()

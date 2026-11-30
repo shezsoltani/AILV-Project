@@ -139,3 +139,120 @@ def test_retired_job_cannot_delete_newer_drafts(monkeypatch):
     draft_service.fail_extension_job(db, uuid4(), uuid4(), uuid4(), error_message="Alte Ausführung")
 
     delete.assert_not_called()
+
+
+def test_replace_updates_existing_question_preserves_identity_and_courses(draft_context, monkeypatch):
+    db, request_id, user_id, draft, _, delete = draft_context
+    draft.stem = "Neue Alternativfrage?"
+    draft.choices = ["Neu A", "Neu B"]
+    draft.correct_index = 1
+    draft.rationale = "Neue Begründung"
+
+    course_links = [SimpleNamespace(id=uuid4(), name="Mathematik 1")]
+    question = SimpleNamespace(
+        id=uuid4(), request_id=request_id, prompt_id=uuid4(),
+        type="SCQ", difficulty="easy", stem="Alte Frage?",
+        choices=["Alt A", "Alt B"], correct_index=0, correct_indices=None,
+        answer=None, rationale="Alt", courses=course_links,
+    )
+    original_id = question.id
+    monkeypatch.setattr(draft_service, "get_question_by_id", Mock(return_value=question))
+
+    returned_request_id, updated = draft_service.replace_archive_question(
+        db, question.id, user_id, draft.id,
+    )
+
+    assert returned_request_id == request_id
+    assert question.id == original_id
+    assert question.type == "SCQ"
+    assert question.difficulty == "easy"
+    assert question.courses is course_links
+    assert question.stem == "Neue Alternativfrage?"
+    assert question.choices == ["Neu A", "Neu B"]
+    assert question.correct_index == 1
+    assert question.rationale == "Neue Begründung"
+    assert updated.id == original_id
+    assert updated.question == "Neue Alternativfrage?"
+    db.add.assert_not_called()
+    delete.assert_called_once_with(db, request_id, [draft.id])
+    db.commit.assert_called_once()
+
+
+def test_replace_rejects_mismatched_type(draft_context, monkeypatch):
+    db, request_id, user_id, draft, _, delete = draft_context
+    draft.type = "MCQ"
+    question = SimpleNamespace(
+        id=uuid4(), request_id=request_id, type="SCQ", difficulty="easy", stem="Alt?",
+    )
+    monkeypatch.setattr(draft_service, "get_question_by_id", Mock(return_value=question))
+
+    with pytest.raises(HTTPException) as error:
+        draft_service.replace_archive_question(db, question.id, user_id, draft.id)
+
+    assert error.value.status_code == 422
+    assert question.stem == "Alt?"
+    delete.assert_not_called()
+    db.commit.assert_not_called()
+    db.rollback.assert_called_once()
+
+
+def test_replace_rejects_foreign_collection_draft(draft_context, monkeypatch):
+    db, request_id, user_id, draft, _, delete = draft_context
+    draft.request_id = uuid4()
+    question = SimpleNamespace(
+        id=uuid4(), request_id=request_id, type="SCQ", difficulty="easy", stem="Alt?",
+    )
+    monkeypatch.setattr(draft_service, "get_question_by_id", Mock(return_value=question))
+
+    with pytest.raises(HTTPException) as error:
+        draft_service.replace_archive_question(db, question.id, user_id, draft.id)
+
+    assert error.value.status_code == 403
+    delete.assert_not_called()
+    db.commit.assert_not_called()
+    db.rollback.assert_called_once()
+
+
+def test_replace_rejects_unknown_question(draft_context, monkeypatch):
+    db, _, user_id, draft, _, delete = draft_context
+    monkeypatch.setattr(draft_service, "get_question_by_id", Mock(return_value=None))
+
+    with pytest.raises(HTTPException) as error:
+        draft_service.replace_archive_question(db, uuid4(), user_id, draft.id)
+
+    assert error.value.status_code == 404
+    delete.assert_not_called()
+    db.commit.assert_not_called()
+
+
+def test_replace_rolls_back_if_delete_fails(draft_context, monkeypatch):
+    db, request_id, user_id, draft, _, delete = draft_context
+    question = SimpleNamespace(
+        id=uuid4(), request_id=request_id, prompt_id=uuid4(),
+        type="SCQ", difficulty="easy", stem="Alt?",
+        choices=["A", "B"], correct_index=0, correct_indices=None, answer=None, rationale=None,
+    )
+    monkeypatch.setattr(draft_service, "get_question_by_id", Mock(return_value=question))
+    delete.side_effect = RuntimeError("delete failed")
+
+    with pytest.raises(RuntimeError, match="delete failed"):
+        draft_service.replace_archive_question(db, question.id, user_id, draft.id)
+
+    db.rollback.assert_called_once()
+    db.commit.assert_not_called()
+
+
+def test_list_archive_drafts_with_target_returns_target_from_latest_job(draft_context, monkeypatch):
+    db, request_id, user_id, draft, _, _ = draft_context
+    target_id = uuid4()
+    monkeypatch.setattr(
+        draft_service, "find_latest_extension_job",
+        Mock(return_value=SimpleNamespace(request_data={"target_question_id": str(target_id)})),
+    )
+    monkeypatch.setattr(draft_service, "get_generated_questions_by_request", Mock(return_value=[draft]))
+
+    drafts, returned_target = draft_service.list_archive_drafts_with_target(db, request_id, user_id)
+
+    assert len(drafts) == 1
+    assert returned_target == target_id
+    db.rollback.assert_called_once()
