@@ -9,7 +9,12 @@ import pytest
 from app.core.exceptions import ContentValidationError, LLMJSONError
 from app.models.generate_models import GenerateRequest
 from app.services.generation import orchestrator
-from fakes.fake_generation_persistence import FakeQuestionGenerationPersistence
+from app.services.generation.stage_runner import StageResponse
+from fakes.fake_generation_persistence import (
+    FakeGenerationRequest,
+    FakePromptEntry,
+    FakeQuestionGenerationPersistence,
+)
 from fakes.fake_stage_runner import FakeStageRunner
 from fakes.progress_recorder import ProgressRecorder
 
@@ -38,7 +43,11 @@ def make_request(**overrides):
 
 
 async def test_successful_flow_runs_stages_in_order_and_reports_progress():
-    runner = FakeStageRunner([json.dumps(SKELETON), json.dumps(CONTENT), json.dumps(IMPROVED)])
+    prompt_id = uuid4()
+    runner = FakeStageRunner([
+        json.dumps(SKELETON), json.dumps(CONTENT),
+        StageResponse(json.dumps(IMPROVED), prompt_id),
+    ])
     persistence = FakeQuestionGenerationPersistence()
     progress = ProgressRecorder()
 
@@ -57,14 +66,22 @@ async def test_successful_flow_runs_stages_in_order_and_reports_progress():
     # Only the IMPROVE result is persisted and returned, not the intermediate stages.
     assert len(persistence.store_calls) == 1
     assert persistence.store_calls[0].stage == "IMPROVE"
+    assert persistence.store_calls[0].prompt_id == prompt_id
     assert persistence.store_calls[0].questions == IMPROVED
     assert [q.question for q in response.questions] == [q["stem"] for q in IMPROVED]
 
 
 async def test_existing_request_id_is_reused_across_all_stages():
-    runner = FakeStageRunner([json.dumps(SKELETON), json.dumps(CONTENT), json.dumps(IMPROVED)])
-    persistence = FakeQuestionGenerationPersistence()
     existing_id = uuid4()
+    prompt_id = uuid4()
+    previous_prompt = FakePromptEntry(uuid4(), existing_id, "IMPROVE")
+    persistence = FakeQuestionGenerationPersistence(
+        request=FakeGenerationRequest(id=existing_id), latest_prompt=previous_prompt,
+    )
+    runner = FakeStageRunner([
+        json.dumps(SKELETON), json.dumps(CONTENT), StageResponse("invalid JSON", uuid4()),
+        StageResponse(json.dumps(IMPROVED), prompt_id),
+    ])
 
     await orchestrator.generate_questions(
         make_request(), db=None, user_id=uuid4(),
@@ -72,7 +89,11 @@ async def test_existing_request_id_is_reused_across_all_stages():
     )
 
     assert persistence.request_calls[0].existing_request_id == existing_id
-    assert all(call.request_id == persistence.request.id for call in runner.calls)
+    assert all(call.request_id == existing_id for call in runner.calls)
+    assert [call.stage for call in runner.calls].count("IMPROVE") == 2
+    assert persistence.prompt_lookup_calls == []
+    assert persistence.store_calls[0].request_id == existing_id
+    assert persistence.store_calls[0].prompt_id == prompt_id
 
 
 async def test_failing_skeleton_stage_stops_before_content_and_improve():

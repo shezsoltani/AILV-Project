@@ -1,8 +1,50 @@
-from uuid import UUID
+from datetime import timedelta
 from typing import Any, Optional
+from uuid import UUID
+
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from ..models.sql_models import Job
+from ..models.job_models import JOB_TYPE_EXTEND_QUESTIONS
+from ..models.sql_models import GenerationRequest, Job
+
+EXTENSION_JOB_TIMEOUT = timedelta(minutes=15)
+ACTIVE_JOB_STATUSES = ("pending", "running")
+
+
+def find_active_extension_job(
+    db: Session, request_id: UUID, user_id: UUID, *, lock: bool = False
+) -> Job | None:
+    query = db.query(Job).filter(
+        Job.user_id == user_id,
+        Job.job_type == JOB_TYPE_EXTEND_QUESTIONS,
+        Job.request_data["existing_request_id"].astext == str(request_id),
+        Job.status.in_(ACTIVE_JOB_STATUSES),
+        Job.updated_at > func.clock_timestamp() - EXTENSION_JOB_TIMEOUT,
+    )
+    if lock:
+        query = query.with_for_update()
+    return query.populate_existing().first()
+
+
+def lock_collection_for_extension_job(
+    db: Session, request_id: UUID, user_id: UUID, job_id: UUID
+) -> bool:
+    """Keep the collection and job locked until the guarded write commits."""
+    collection = (
+        db.query(GenerationRequest.id)
+        .filter(
+            GenerationRequest.id == request_id,
+            GenerationRequest.user_id == user_id,
+            GenerationRequest.request_type == "questions",
+        )
+        .with_for_update()
+        .first()
+    )
+    if collection is None:
+        return False
+    job = find_active_extension_job(db, request_id, user_id, lock=True)
+    return job is not None and job.id == job_id
 
 def create_job(
     db: Session,

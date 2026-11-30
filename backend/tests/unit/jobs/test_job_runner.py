@@ -484,6 +484,44 @@ async def test_questions_job_forwards_progress_to_db(
     assert job.stage_label == "Abgeschlossen"  # finaler Zustand korrekt
 
 
+async def test_questions_job_passes_existing_collection_id_to_batch_runner(
+    job_id, user_id, request_id, db, session_factory, monkeypatch,
+):
+    job = _make_job()
+    db.query.return_value.filter.return_value.first.return_value = job
+    monkeypatch.setattr("app.services.job_runner.lock_collection_for_extension_job", lambda *_: True)
+    batch_runner = AsyncMock(return_value=([], request_id))
+    request_data = {
+        "existing_request_id": str(request_id),
+        "generation_request": _questions_request_data(),
+    }
+
+    await run_questions_job(
+        job_id, request_data, user_id,
+        session_factory=session_factory, question_batch_runner=batch_runner,
+    )
+
+    assert batch_runner.await_args.kwargs["existing_request_id"] == request_id
+    assert batch_runner.await_args.kwargs["req"].topic == "Datenbanken"
+    assert job.status == "completed"
+
+
+async def test_expired_extension_worker_does_not_start_a_batch(
+    job_id, user_id, request_id, db, session_factory, monkeypatch,
+):
+    monkeypatch.setattr("app.services.job_runner.lock_collection_for_extension_job", lambda *_: False)
+    batch_runner = AsyncMock()
+
+    await run_questions_job(
+        job_id, {**_questions_request_data(), "existing_request_id": str(request_id)}, user_id,
+        session_factory=session_factory, question_batch_runner=batch_runner,
+    )
+
+    batch_runner.assert_not_awaited()
+    db.commit.assert_not_called()
+    db.close.assert_called_once()
+
+
 # ---------------------------------------------------------------------------
 # Standard-Session-Factory: jeder Job bekommt eine eigene Session
 # ---------------------------------------------------------------------------

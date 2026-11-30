@@ -72,7 +72,9 @@ class TestSelection(unittest.IsolatedAsyncioTestCase):
             get_latest_prompt=lambda db, **kwargs: SimpleNamespace(id=uuid4()),
             store_questions=lambda db, **kwargs: [],
         )
-        p = patch.object(stage_runner, "insert_prompt_entry", return_value=SimpleNamespace())
+        p = patch.object(
+            stage_runner, "insert_prompt_entry", side_effect=lambda **kwargs: SimpleNamespace(id=uuid4())
+        )
         p.start()
         self.addCleanup(p.stop)
         with patch.object(stage_runner, "get_template_by_stage", side_effect=lambda db, stage, language: stage),              patch.object(orchestrator, "create_provider", side_effect=lambda req: first if req.provider == "openai" else second),              patch("app.services.llm_client.get_default_llm_provider", side_effect=AssertionError("Unexpected fallback")):

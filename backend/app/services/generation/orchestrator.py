@@ -26,6 +26,8 @@ async def generate_questions(
     persistence: Optional[QuestionGenerationPersistence] = None,
     stage_runner: Optional[StageRunner] = None,
     llm_provider: Optional[LLMProvider] = None,
+    *,
+    before_store: Callable[[], None] | None = None,
 ) -> GenerateResponse:
     persistence = persistence or SqlQuestionGenerationPersistence()
     llm_provider = llm_provider or create_provider(req)
@@ -77,6 +79,12 @@ async def generate_questions(
         on_progress(66, "Inhalte werden generiert")
 
     # IMPROVE
+    improve_prompt_id = None
+
+    def record_improve_prompt(prompt_id: UUID) -> None:
+        nonlocal improve_prompt_id
+        improve_prompt_id = prompt_id
+
     improved = await generate_valid_improved_content(
         db=db,
         request_id=db_req.id,
@@ -86,25 +94,20 @@ async def generate_questions(
         custom_prompt=cp.get("IMPROVE"),
         stage_runner=stage_runner,
         llm_provider=llm_provider,
+        on_prompt_used=record_improve_prompt,
     )
     if on_progress:
         on_progress(100, "Fragen werden optimiert")
     
-    # letzter Prompt = IMPROVE
-    improve_prompt = persistence.get_latest_prompt(
-        db, request_id=db_req.id, stage="IMPROVE",
-    )
-
-    if not improve_prompt:
-        raise PromptStateError(
-            "No IMPROVE prompt found for request"
-        )
-
+    if improve_prompt_id is None:
+        raise PromptStateError("No IMPROVE prompt ID returned for this batch")
+    if before_store is not None:
+        before_store()
 
     stored_questions = persistence.store_questions(
         db,
         request_id=db_req.id,
-        prompt_id=improve_prompt.id,
+        prompt_id=improve_prompt_id,
         stage="IMPROVE",
         questions=improved,
     )

@@ -2,6 +2,10 @@ from uuid import UUID
 from typing import Optional, Any
 from pydantic import BaseModel
 
+JOB_TYPE_GENERATE_QUESTIONS = "questions"
+JOB_TYPE_GENERATE_SLIDES = "slides"
+JOB_TYPE_EXTEND_QUESTIONS = "extend_questions"
+
 class JobCreateResponse(BaseModel):
     job_id: UUID
     status: str
