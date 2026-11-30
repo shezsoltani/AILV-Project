@@ -4,11 +4,10 @@ from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ...models.archive_models import AcceptArchiveDraftsRequest
+from ...models.archive_models import AcceptArchiveDraftsRequest, ArchiveDraft, DuplicateOf
 from ...models.finalization_models import FinalQuestion
-from ...models.generate_models import GeneratedQuestion as DraftPreview
 from ...models.sql_models import GeneratedQuestion, GenerationRequest, Job, Question
-from ...persistence.archive_repo import get_question_by_id
+from ...persistence.archive_repo import get_question_by_id, get_questions_by_request_id
 from ...persistence.job_repository import (
     ACTIVE_JOB_STATUSES, find_active_extension_job, find_latest_extension_job, get_job,
     lock_question_collection, update_job,
@@ -18,6 +17,7 @@ from ...persistence.question_repo import (
     get_generated_questions_by_ids, get_generated_questions_by_request,
 )
 from ..finalization.finalize_service import persist_final_questions
+from .duplicate_check import TextCandidate, annotate_drafts
 
 
 def load_question_collection(
@@ -34,12 +34,19 @@ def load_question_collection(
     return collection
 
 
-def _to_draft_preview(item: GeneratedQuestion | Question) -> DraftPreview:
-    return DraftPreview(
+def _to_draft_preview(
+    item: GeneratedQuestion | Question, *, duplicate_of: DuplicateOf | None = None,
+) -> ArchiveDraft:
+    return ArchiveDraft(
         id=item.id, question=item.stem, type=item.type, difficulty=item.difficulty,
         choices=item.choices, correct_index=item.correct_index,
         correct_indices=item.correct_indices, answer=item.answer, rationale=item.rationale,
+        duplicate_of=duplicate_of,
     )
+
+
+def _candidate(item: GeneratedQuestion | Question) -> TextCandidate:
+    return TextCandidate(id=item.id, text=item.stem, created_at=getattr(item, "created_at", None))
 
 
 def _extract_target_question_id(job: Job | None) -> UUID | None:
@@ -56,20 +63,31 @@ def _extract_target_question_id(job: Job | None) -> UUID | None:
 
 def list_archive_drafts_with_target(
     db: Session, request_id: UUID, user_id: UUID,
-) -> tuple[list[DraftPreview], UUID | None]:
+) -> tuple[list[ArchiveDraft], UUID | None]:
     try:
         load_question_collection(db, request_id, user_id, lock=True)
         active_job = find_active_extension_job(db, request_id, user_id, include_expired=True)
         if active_job:
             return [], _extract_target_question_id(active_job)
         latest_job = find_latest_extension_job(db, request_id, user_id)
-        drafts = [_to_draft_preview(draft) for draft in get_generated_questions_by_request(db, request_id)]
-        return drafts, _extract_target_question_id(latest_job)
+        target_question_id = _extract_target_question_id(latest_job)
+        raw_drafts = get_generated_questions_by_request(db, request_id)
+        existing = get_questions_by_request_id(db, request_id)
+        duplicates = annotate_drafts(
+            [_candidate(draft) for draft in raw_drafts],
+            existing=[_candidate(question) for question in existing],
+            original_id=target_question_id,
+        )
+        drafts = [
+            _to_draft_preview(draft, duplicate_of=duplicates.get(draft.id))
+            for draft in raw_drafts
+        ]
+        return drafts, target_question_id
     finally:
         db.rollback()
 
 
-def list_archive_drafts(db: Session, request_id: UUID, user_id: UUID) -> list[DraftPreview]:
+def list_archive_drafts(db: Session, request_id: UUID, user_id: UUID) -> list[ArchiveDraft]:
     drafts, _ = list_archive_drafts_with_target(db, request_id, user_id)
     return drafts
 
@@ -122,7 +140,7 @@ def accept_archive_drafts(
 
 def replace_archive_question(
     db: Session, question_id: UUID, user_id: UUID, generated_question_id: UUID,
-) -> tuple[UUID, DraftPreview]:
+) -> tuple[UUID, ArchiveDraft]:
     try:
         question = get_question_by_id(db, question_id)
         if question is None:

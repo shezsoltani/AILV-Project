@@ -250,9 +250,33 @@ def test_list_archive_drafts_with_target_returns_target_from_latest_job(draft_co
         Mock(return_value=SimpleNamespace(request_data={"target_question_id": str(target_id)})),
     )
     monkeypatch.setattr(draft_service, "get_generated_questions_by_request", Mock(return_value=[draft]))
+    monkeypatch.setattr(draft_service, "get_questions_by_request_id", Mock(return_value=[]))
 
     drafts, returned_target = draft_service.list_archive_drafts_with_target(db, request_id, user_id)
 
     assert len(drafts) == 1
     assert returned_target == target_id
+    assert drafts[0].duplicate_of is None
     db.rollback.assert_called_once()
+
+
+def test_list_archive_drafts_marks_original_duplicate(draft_context, monkeypatch):
+    db, request_id, user_id, draft, _, _ = draft_context
+    target_id = uuid4()
+    draft.stem = "Originalfrage?"
+    existing = SimpleNamespace(
+        id=target_id, stem="originalfrage", created_at=None,
+    )
+    monkeypatch.setattr(
+        draft_service, "find_latest_extension_job",
+        Mock(return_value=SimpleNamespace(request_data={"target_question_id": str(target_id)})),
+    )
+    monkeypatch.setattr(draft_service, "get_generated_questions_by_request", Mock(return_value=[draft]))
+    monkeypatch.setattr(draft_service, "get_questions_by_request_id", Mock(return_value=[existing]))
+
+    drafts, returned_target = draft_service.list_archive_drafts_with_target(db, request_id, user_id)
+
+    assert returned_target == target_id
+    assert drafts[0].duplicate_of is not None
+    assert drafts[0].duplicate_of.kind == "original"
+    assert drafts[0].duplicate_of.id == target_id
