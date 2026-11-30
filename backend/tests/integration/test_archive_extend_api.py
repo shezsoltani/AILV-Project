@@ -25,11 +25,15 @@ def test_generate_more_blocks_fresh_jobs_but_ignores_stale_jobs(
     )
     db_session.add(existing)
     db_session.flush()
+    existing_id = existing.id
+    # The 409 rolls back the request session, which this test shares with its fixtures.
+    # Commit the setup savepoint so that rollback leaves the test user and job in place.
+    db_session.commit()
 
     blocked = client.post(path, headers=headers, json={"count": 3})
 
     assert blocked.status_code == 409
-    assert blocked.json()["detail"]["job_id"] == str(existing.id)
+    assert blocked.json()["detail"]["job_id"] == str(existing_id)
     runner.assert_not_awaited()
 
     existing.updated_at = datetime.now(timezone.utc) - timedelta(minutes=16)
@@ -38,7 +42,7 @@ def test_generate_more_blocks_fresh_jobs_but_ignores_stale_jobs(
 
     assert accepted.status_code == 202, accepted.text
     job = db_session.get(Job, UUID(accepted.json()["job_id"]))
-    assert job.id != existing.id
+    assert job.id != existing_id
     assert job.request_data["existing_request_id"] == str(request_id)
     assert job.request_data["generation_request"]["count"] == 3
     runner.assert_awaited_once()
