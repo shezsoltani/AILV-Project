@@ -1,0 +1,38 @@
+[
+  {
+    "id": 1,
+    "status": "supported",
+    "evidence": ["beschreibt die Kommunikation in Netzwerken anhand von sieben Schichten"],
+    "note": "Der Text bestätigt sieben Schichten im OSI-Modell."
+  },
+  {
+    "id": 2,
+    "status": "supported",
+    "evidence": ["TCP verwendet einen Drei-Wege-Handshake zum Verbindungsaufbau: Der Client sendet ein SYN-Paket, der Server antwortet mit SYN-ACK, und der Client bestätigt mit ACK."],
+    "note": "Der Drei-Wege-Handshake wird im Text detailliert beschrieben."
+  },
+  {
+    "id": 3,
+    "status": "supported",
+    "evidence": ["Das Domain Name System (DNS) übersetzt menschenlesbare Domainnamen in IP-Adressen."],
+    "note": "Die Funktion von DNS wird im Text wörtlich genannt."
+  },
+  {
+    "id": 4,
+    "status": "partially_supported",
+    "evidence": ["dynamisches Routing Protokolle wie OSPF (Open Shortest Path First) oder BGP (Border Gateway Protocol) nutzt"],
+    "note": "OSPF und BGP werden im Text als Beispiele für dynamische Routing-Protokolle genannt. FTP und SMTP werden im Text nicht erwähnt, daher kann nur bestätigt werden, dass OSPF und BGP korrekte Antworten sind, nicht aber dass FTP und SMTP falsch wären."
+  },
+  {
+    "id": 5,
+    "status": "supported",
+    "evidence": ["IPv4 verwendet 32-Bit-Adressen"],
+    "note": "Der 32-Bit-Adressraum von IPv4 wird im Text bestätigt."
+  },
+  {
+    "id": 6,
+    "status": "not_supported",
+    "evidence": [],
+    "note": "Der Text enthält keine Informationen über Cat-6-Kabel oder deren Übertragungsraten."
+  }
+]

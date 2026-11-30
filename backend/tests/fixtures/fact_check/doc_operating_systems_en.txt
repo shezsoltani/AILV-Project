@@ -1,0 +1,27 @@
+Introduction to Operating Systems
+
+An operating system (OS) is system software that manages computer hardware, software resources, and provides common services for application programs. The operating system acts as an intermediary between users and the computer hardware. Modern operating systems include Microsoft Windows, macOS, Linux, and various Unix-based systems.
+
+Processes and Threads
+
+A process is an instance of a program in execution. Each process has its own address space, which includes the code segment, data segment, heap, and stack. The operating system maintains a Process Control Block (PCB) for each process, which stores information such as the process state, program counter, CPU registers, and memory management data.
+
+A thread is the smallest unit of execution within a process. Multiple threads within the same process share the same address space and resources, which makes inter-thread communication more efficient than inter-process communication. However, shared memory also introduces the risk of race conditions when multiple threads access the same data concurrently.
+
+CPU Scheduling
+
+CPU scheduling determines which process or thread gets to use the CPU at any given time. Common scheduling algorithms include First-Come-First-Served (FCFS), Shortest Job First (SJF), Round Robin (RR), and Priority Scheduling. Round Robin assigns each process a fixed time quantum and cycles through all ready processes in a circular order. Preemptive scheduling allows the operating system to interrupt a running process when a higher-priority process becomes ready.
+
+Memory Management
+
+The operating system is responsible for managing the computer's main memory. Virtual memory allows processes to use more memory than is physically available by using a portion of the hard disk as an extension of RAM. Paging divides both virtual and physical memory into fixed-size blocks called pages and frames respectively. A page table maps virtual pages to physical frames. When a process accesses a page that is not in physical memory, a page fault occurs and the operating system loads the required page from disk.
+
+The Translation Lookaside Buffer (TLB) is a small, fast cache that stores recent virtual-to-physical address translations to speed up memory access. TLB misses require a full page table lookup, which is significantly slower.
+
+File Systems
+
+A file system organizes and stores data on storage devices. Common file systems include ext4 for Linux, NTFS for Windows, and APFS for macOS. The file system manages the allocation of disk blocks, maintains directory structures, and handles file permissions. Journaling file systems such as ext4 and NTFS record changes in a log before writing them to disk, which helps maintain data consistency in the event of a system crash.
+
+Deadlocks
+
+A deadlock occurs when two or more processes are each waiting for a resource held by another, creating a circular wait condition. Four necessary conditions for deadlock are mutual exclusion, hold and wait, no preemption, and circular wait. Deadlock prevention strategies include eliminating one of these four conditions, while deadlock detection algorithms periodically check the resource allocation graph for cycles.

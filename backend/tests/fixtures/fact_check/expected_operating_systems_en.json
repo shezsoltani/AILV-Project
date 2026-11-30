@@ -1,0 +1,38 @@
+[
+  {
+    "id": 1,
+    "status": "supported",
+    "evidence": ["A process is an instance of a program in execution."],
+    "note": "The text provides this exact definition."
+  },
+  {
+    "id": 2,
+    "status": "supported",
+    "evidence": ["Round Robin assigns each process a fixed time quantum and cycles through all ready processes in a circular order."],
+    "note": "The text explicitly describes Round Robin and its fixed time quantum."
+  },
+  {
+    "id": 3,
+    "status": "supported",
+    "evidence": ["Virtual memory allows processes to use more memory than is physically available by using a portion of the hard disk as an extension of RAM."],
+    "note": "The statement is directly confirmed by the text."
+  },
+  {
+    "id": 4,
+    "status": "partially_supported",
+    "evidence": ["Four necessary conditions for deadlock are mutual exclusion, hold and wait, no preemption, and circular wait."],
+    "note": "The text lists all four conditions. The question includes 'Starvation' as an option which is not mentioned in the text as a deadlock condition, but whether it is incorrect cannot be determined from the text alone."
+  },
+  {
+    "id": 5,
+    "status": "partially_supported",
+    "evidence": ["The Translation Lookaside Buffer (TLB) is a small, fast cache that stores recent virtual-to-physical address translations"],
+    "note": "The text defines what TLB is and spells out the abbreviation, but the question only asks for the abbreviation. The answer is supported, but the question format (SHORT_ANSWER) expects more context than what the text directly provides."
+  },
+  {
+    "id": 6,
+    "status": "not_supported",
+    "evidence": [],
+    "note": "The text does not mention any maximum number of threads that an operating system can create."
+  }
+]

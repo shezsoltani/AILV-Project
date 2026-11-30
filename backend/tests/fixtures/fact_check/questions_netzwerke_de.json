@@ -1,0 +1,48 @@
+[
+  {
+    "id": 1,
+    "stem": "Wie viele Schichten hat das OSI-Referenzmodell?",
+    "type": "SCQ",
+    "choices": ["Vier", "Fünf", "Sieben", "Zehn"],
+    "correct_index": 2,
+    "rationale": "Das OSI-Modell beschreibt die Kommunikation anhand von sieben Schichten."
+  },
+  {
+    "id": 2,
+    "stem": "TCP verwendet einen Drei-Wege-Handshake zum Verbindungsaufbau.",
+    "type": "TRUE_FALSE",
+    "choices": ["Wahr", "Falsch"],
+    "correct_index": 0,
+    "rationale": "TCP verwendet SYN, SYN-ACK und ACK zum Verbindungsaufbau."
+  },
+  {
+    "id": 3,
+    "stem": "Was ist die Aufgabe des Domain Name System (DNS)?",
+    "type": "SHORT_ANSWER",
+    "answer": "DNS übersetzt menschenlesbare Domainnamen in IP-Adressen.",
+    "rationale": "Das DNS dient der Namensauflösung."
+  },
+  {
+    "id": 4,
+    "stem": "Welche der folgenden Protokolle werden beim dynamischen Routing eingesetzt?",
+    "type": "MCQ",
+    "choices": ["OSPF", "BGP", "FTP", "SMTP"],
+    "correct_indices": [0, 1],
+    "rationale": "OSPF und BGP sind dynamische Routing-Protokolle."
+  },
+  {
+    "id": 5,
+    "stem": "Wie groß ist der Adressraum von IPv4?",
+    "type": "SCQ",
+    "choices": ["16 Bit", "32 Bit", "64 Bit", "128 Bit"],
+    "correct_index": 1,
+    "rationale": "IPv4 verwendet 32-Bit-Adressen."
+  },
+  {
+    "id": 6,
+    "stem": "Welche maximale Übertragungsrate erreicht ein Cat-6-Kabel?",
+    "type": "SHORT_ANSWER",
+    "answer": "10 Gbit/s",
+    "rationale": "Diese Information ist im Text nicht enthalten."
+  }
+]

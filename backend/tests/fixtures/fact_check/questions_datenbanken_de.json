@@ -1,0 +1,53 @@
+[
+  {
+    "id": 1,
+    "stem": "Welche Sprache ist die standardisierte Abfragesprache für relationale Datenbanken?",
+    "type": "SCQ",
+    "choices": ["SQL", "HTML", "Python", "XML"],
+    "correct_index": 0,
+    "rationale": "SQL ist die standardisierte Abfragesprache für relationale Datenbanken."
+  },
+  {
+    "id": 2,
+    "stem": "Was verlangt die erste Normalform (1NF)?",
+    "type": "SCQ",
+    "choices": [
+      "Dass alle Attributwerte atomar sind",
+      "Dass keine Fremdschlüssel existieren",
+      "Dass Tabellen keine Indizes haben",
+      "Dass alle Daten verschlüsselt sind"
+    ],
+    "correct_index": 0,
+    "rationale": "Die 1NF verlangt atomare Attributwerte ohne Wiederholungsgruppen."
+  },
+  {
+    "id": 3,
+    "stem": "Ein Primärschlüssel darf NULL-Werte enthalten.",
+    "type": "TRUE_FALSE",
+    "choices": ["Wahr", "Falsch"],
+    "correct_index": 1,
+    "rationale": "Primärschlüsselwerte dürfen nicht NULL sein."
+  },
+  {
+    "id": 4,
+    "stem": "Wofür steht die Abkürzung ACID im Datenbankkontext?",
+    "type": "SHORT_ANSWER",
+    "answer": "Atomarität, Konsistenz, Isolation, Dauerhaftigkeit",
+    "rationale": "ACID beschreibt die vier Eigenschaften zuverlässiger Transaktionsverarbeitung."
+  },
+  {
+    "id": 5,
+    "stem": "Welche Datenstruktur wird am häufigsten zur Implementierung eines Index verwendet?",
+    "type": "SCQ",
+    "choices": ["B-Baum", "Hashtabelle", "Verkettete Liste", "Array"],
+    "correct_index": 0,
+    "rationale": "Die häufigste Implementierung eines Index ist der B-Baum."
+  },
+  {
+    "id": 6,
+    "stem": "Wie viele Tabellen kann eine relationale Datenbank maximal enthalten?",
+    "type": "SHORT_ANSWER",
+    "answer": "Es gibt keine feste Obergrenze laut dem Text.",
+    "rationale": "Der Text macht keine Aussage über eine maximale Tabellenanzahl."
+  }
+]

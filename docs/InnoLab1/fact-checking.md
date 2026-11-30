@@ -3,6 +3,52 @@
 Format, Statuswerte und Regeln: siehe Epic SCRUM-62.
 Testunterlagen: `backend/tests/fixtures/fact_check/` (aus SCRUM-66).
 
+## Aufbau des Fact-Check-Prompts
+
+Die Prompt-Vorlage `FACT_CHECK` liegt in `db-init/02_questions_templates.sql` (jeweils eine Variante für Deutsch und Englisch) und wird als Migration in `db-migrations/003_fact_check_templates.up.sql` eingespielt.
+
+### Platzhalter
+
+| Platzhalter | Beschreibung | Pflicht |
+|-------------|-------------|---------|
+| `{{questions_raw}}` | Die fertigen Prüfungsfragen als JSON (Ausgabe der IMPROVE-Stufe) | Ja |
+| `{{context_text}}` | Vom Nutzer eingegebener Kontext (Freitext) | Nein |
+| `{{upload_context}}` | Inhalt eines hochgeladenen Dokuments (z. B. PDF-Text) | Nein |
+| `{{previous_error}}` / `{{attempt}}` | Feedback-Block bei erneutem Versuch nach Validierungsfehler | Automatisch |
+
+### Regeln im Prompt
+
+Der Prompt weist das Modell an:
+
+1. **Nur Unterlagen verwenden** – kein eigenes Wissen einsetzen.
+2. **Zitate wörtlich kopieren** – nicht umformulieren, kurz halten (ein bis zwei Sätze).
+3. **Genau ein Ergebnis pro Frage** – mit derselben `id` wie die Eingabefrage.
+4. **Fragen nicht verändern** – es wird nur geprüft, nicht bearbeitet.
+5. **Nur JSON ausgeben** – keine zusätzliche Erklärung außerhalb der Liste.
+
+### Ausgabeformat
+
+```json
+[
+  {
+    "id": 1,
+    "status": "supported|partially_supported|not_supported",
+    "evidence": ["wörtliches Zitat aus den Unterlagen"],
+    "note": "Erklärung"
+  }
+]
+```
+
+- `supported`: Frage und Antwort vollständig belegt → mindestens ein Zitat in `evidence`.
+- `partially_supported`: Nur teilweise belegt → mindestens ein Zitat, `note` erklärt was fehlt.
+- `not_supported`: Nichts in den Unterlagen → `evidence` ist `[]` (leere Liste).
+
+Die Validierung erfolgt durch `backend/app/services/validators/fact_check_validator.py`, der u. a. prüft, ob Zitate wörtlich im Kontext vorkommen (nach Normalisierung).
+
+### Testdaten
+
+Testunterlagen, Beispielfragen und erwartete Ergebnisse liegen in `backend/tests/fixtures/fact_check/` (erstellt in SCRUM-66). Damit lässt sich der gerenderte Prompt manuell oder automatisiert gegen das erwartete Ergebnis prüfen.
+
 ## Testplan
 
 | Nr | Fall | Vorgehen | Erwartung |

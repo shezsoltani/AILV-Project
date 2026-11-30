@@ -1,0 +1,48 @@
+[
+  {
+    "id": 1,
+    "stem": "What is a process in the context of operating systems?",
+    "type": "SHORT_ANSWER",
+    "answer": "A process is an instance of a program in execution.",
+    "rationale": "The text defines a process as an instance of a program in execution."
+  },
+  {
+    "id": 2,
+    "stem": "Which scheduling algorithm assigns each process a fixed time quantum?",
+    "type": "SCQ",
+    "choices": ["First-Come-First-Served", "Shortest Job First", "Round Robin", "Priority Scheduling"],
+    "correct_index": 2,
+    "rationale": "Round Robin assigns each process a fixed time quantum."
+  },
+  {
+    "id": 3,
+    "stem": "Virtual memory allows processes to use more memory than is physically available.",
+    "type": "TRUE_FALSE",
+    "choices": ["True", "False"],
+    "correct_index": 0,
+    "rationale": "The text states this explicitly."
+  },
+  {
+    "id": 4,
+    "stem": "Which of the following are necessary conditions for a deadlock?",
+    "type": "MCQ",
+    "choices": ["Mutual exclusion", "Hold and wait", "Starvation", "Circular wait"],
+    "correct_indices": [0, 1, 3],
+    "rationale": "The four necessary conditions are mutual exclusion, hold and wait, no preemption, and circular wait."
+  },
+  {
+    "id": 5,
+    "stem": "What does TLB stand for?",
+    "type": "SHORT_ANSWER",
+    "answer": "Translation Lookaside Buffer",
+    "rationale": "TLB is a small, fast cache for address translations."
+  },
+  {
+    "id": 6,
+    "stem": "What is the maximum number of threads an operating system can create?",
+    "type": "SCQ",
+    "choices": ["1024", "4096", "65536", "No fixed limit mentioned in the text"],
+    "correct_index": 3,
+    "rationale": "The text does not mention a maximum number of threads."
+  }
+]

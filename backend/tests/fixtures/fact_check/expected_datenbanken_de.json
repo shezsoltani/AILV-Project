@@ -1,0 +1,38 @@
+[
+  {
+    "id": 1,
+    "status": "supported",
+    "evidence": ["SQL ist die standardisierte Abfragesprache für relationale Datenbanken."],
+    "note": "Die Antwort wird direkt im Text bestätigt."
+  },
+  {
+    "id": 2,
+    "status": "supported",
+    "evidence": ["Die erste Normalform (1NF) verlangt, dass alle Attributwerte atomar sind, also keine Wiederholungsgruppen enthalten."],
+    "note": "Die Anforderung der 1NF wird im Text wörtlich beschrieben."
+  },
+  {
+    "id": 3,
+    "status": "supported",
+    "evidence": ["Primärschlüsselwerte dürfen nicht NULL sein und müssen innerhalb der Tabelle einzigartig sein."],
+    "note": "Der Text bestätigt, dass Primärschlüsselwerte nicht NULL sein dürfen. Die Aussage der Frage ist daher falsch."
+  },
+  {
+    "id": 4,
+    "status": "partially_supported",
+    "evidence": ["Atomarität bedeutet, dass eine Transaktion entweder vollständig oder gar nicht ausgeführt wird."],
+    "note": "Der Text nennt und erklärt alle vier ACID-Eigenschaften einzeln, aber die Abkürzung ACID wird nicht explizit aufgelöst. Die Begriffe Atomarität, Konsistenz, Isolation und Dauerhaftigkeit kommen im Text vor, aber nicht als Auflösung der Abkürzung."
+  },
+  {
+    "id": 5,
+    "status": "supported",
+    "evidence": ["Die häufigste Implementierung eines Index ist der B-Baum."],
+    "note": "Der Text nennt den B-Baum als häufigste Index-Implementierung."
+  },
+  {
+    "id": 6,
+    "status": "not_supported",
+    "evidence": [],
+    "note": "Der Text enthält keine Angabe zu einer maximalen Anzahl von Tabellen in einer relationalen Datenbank."
+  }
+]

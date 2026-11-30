@@ -1,0 +1,21 @@
+Grundlagen der Computernetzwerke
+
+Ein Computernetzwerk verbindet zwei oder mehr Geräte miteinander, um Daten und Ressourcen gemeinsam zu nutzen. Netzwerke lassen sich nach ihrer räumlichen Ausdehnung klassifizieren: Ein Local Area Network (LAN) erstreckt sich über ein begrenztes Gebiet wie ein Gebäude, während ein Wide Area Network (WAN) große geografische Entfernungen überbrückt. Das Internet ist das weltweit größte WAN.
+
+Das OSI-Referenzmodell
+
+Das Open Systems Interconnection (OSI) Modell wurde von der International Organization for Standardization (ISO) entwickelt und beschreibt die Kommunikation in Netzwerken anhand von sieben Schichten. Die unterste Schicht ist die Bitübertragungsschicht (Physical Layer), gefolgt von der Sicherungsschicht (Data Link Layer), der Vermittlungsschicht (Network Layer), der Transportschicht (Transport Layer), der Sitzungsschicht (Session Layer), der Darstellungsschicht (Presentation Layer) und der Anwendungsschicht (Application Layer). Jede Schicht hat eine klar definierte Aufgabe und kommuniziert nur mit der direkt darüber- und darunterliegenden Schicht.
+
+TCP/IP-Protokollstapel
+
+Das TCP/IP-Modell ist der praktisch relevanteste Protokollstapel und besteht aus vier Schichten: Netzzugangsschicht, Internetschicht, Transportschicht und Anwendungsschicht. Das Internet Protocol (IP) arbeitet auf der Internetschicht und ist für die Adressierung und das Routing von Datenpaketen zuständig. IPv4 verwendet 32-Bit-Adressen, während IPv6 mit 128-Bit-Adressen einen deutlich größeren Adressraum bietet.
+
+Das Transmission Control Protocol (TCP) arbeitet auf der Transportschicht und bietet eine verbindungsorientierte, zuverlässige Datenübertragung. TCP verwendet einen Drei-Wege-Handshake zum Verbindungsaufbau: Der Client sendet ein SYN-Paket, der Server antwortet mit SYN-ACK, und der Client bestätigt mit ACK. Das User Datagram Protocol (UDP) ist dagegen verbindungslos und bietet keine Garantie für die Zustellung von Paketen, ist dafür aber schneller.
+
+Routing
+
+Routing bezeichnet den Vorgang, bei dem Datenpakete den besten Weg durch ein Netzwerk zum Ziel finden. Router sind Netzwerkgeräte, die Pakete zwischen verschiedenen Netzwerken weiterleiten. Statisches Routing verwendet manuell konfigurierte Routen, während dynamisches Routing Protokolle wie OSPF (Open Shortest Path First) oder BGP (Border Gateway Protocol) nutzt, um Routen automatisch zu berechnen und zu aktualisieren.
+
+DNS und DHCP
+
+Das Domain Name System (DNS) übersetzt menschenlesbare Domainnamen in IP-Adressen. Eine DNS-Auflösung durchläuft typischerweise mehrere Stufen: lokaler Cache, rekursiver Resolver, Root-Server, TLD-Server und autoritativer Nameserver. Das Dynamic Host Configuration Protocol (DHCP) weist Geräten in einem Netzwerk automatisch IP-Adressen und andere Konfigurationsparameter zu.
