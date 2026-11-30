@@ -4,12 +4,17 @@
 import React from 'react';
 import { QuestionsList } from '../../components/generate';
 import { ErrorBanner, ExportDropdownButton } from '../../components/shared';
-import type { GeneratedQuestion } from '../../types/generatedQuestion';
+import type { GeneratedQuestion, QuestionDifficulty } from '../../types/generatedQuestion';
+import type { QuestionType } from '../../types/generate';
 import type { Course } from '../../types/courses';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ApiError } from '../../error-handling/AppErrors';
 import { ClipboardList } from 'lucide-react';
-import { ExtendCollectionDialog } from '../../components/archive';
+import {
+  ExtendCollectionDialog,
+  QuestionFilterBar,
+  filterQuestionsByTypeAndDifficulty,
+} from '../../components/archive';
 import { useJobContext } from '../../context/JobContext';
 
 interface ArchiveQuestionDetailViewProps {
@@ -148,7 +153,16 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
                                                                                     }) => {
   const { activeJob } = useJobContext();
   const [isExtendDialogOpen, setIsExtendDialogOpen] = useState(false);
+  const [selectedTypes, setSelectedTypes] = useState<QuestionType[]>([]);
+  const [selectedDifficulties, setSelectedDifficulties] = useState<QuestionDifficulty[]>([]);
   const hasActiveJob = activeJob?.status === 'pending' || activeJob?.status === 'running';
+
+  const sourceQuestions = isEditMode ? editableQuestions : archivedQuestions;
+  const visibleQuestions = useMemo(
+    () => filterQuestionsByTypeAndDifficulty(sourceQuestions, selectedTypes, selectedDifficulties),
+    [sourceQuestions, selectedTypes, selectedDifficulties],
+  );
+  const hasTypeOrDifficultyFilter = selectedTypes.length > 0 || selectedDifficulties.length > 0;
 
   return (
       <div className="page">
@@ -365,15 +379,38 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
                   </div>
               )}
 
-              {/* QuestionsList: Im Edit-Mode bearbeitbar, sonst read-only */}
-              <QuestionsList
-                  questions={isEditMode ? editableQuestions : archivedQuestions}
-                  onQuestionChange={isEditMode ? onArchivedQuestionChange : undefined}
-                  readOnly={!isEditMode}
-                  renderQuestionFooter={isEditMode ? undefined : (question) => (
-                      <QuestionCourseAssignment question={question} courses={courses} onSave={onSaveQuestionCourses} />
-                  )}
+              {/* Nur Anzeige filtern – Speichern nutzt weiter die vollständige editableQuestions-Liste. */}
+              <QuestionFilterBar
+                  selectedTypes={selectedTypes}
+                  selectedDifficulties={selectedDifficulties}
+                  onTypesChange={setSelectedTypes}
+                  onDifficultiesChange={setSelectedDifficulties}
+                  visibleCount={visibleQuestions.length}
+                  totalCount={sourceQuestions.length}
               />
+
+              {visibleQuestions.length === 0 ? (
+                  <div className="archive-empty-state" data-testid="question-filter-empty">
+                    <div className="archive-empty-state-icon" aria-hidden="true">
+                      <ClipboardList />
+                    </div>
+                    <p className="archive-empty-state-title">Keine Fragen für diesen Filter</p>
+                    <p className="archive-empty-state-description">
+                      {hasTypeOrDifficultyFilter
+                          ? 'Für die gewählte Kombination aus Fragetyp und Schwierigkeit gibt es keine Treffer.'
+                          : 'Zu diesem Thema wurden keine archivierten Fragen gefunden.'}
+                    </p>
+                  </div>
+              ) : (
+                  <QuestionsList
+                      questions={visibleQuestions}
+                      onQuestionChange={isEditMode ? onArchivedQuestionChange : undefined}
+                      readOnly={!isEditMode}
+                      renderQuestionFooter={isEditMode ? undefined : (question) => (
+                          <QuestionCourseAssignment question={question} courses={courses} onSave={onSaveQuestionCourses} />
+                      )}
+                  />
+              )}
             </>
         )}
       </div>

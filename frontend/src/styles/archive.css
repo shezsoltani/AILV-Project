@@ -474,6 +474,27 @@
   margin-right: var(--spacing-xs);
 }
 
+.archive-filter-label--spaced {
+  margin-left: var(--spacing-sm);
+}
+
+.archive-question-filter {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin-bottom: var(--spacing-md);
+}
+
+.archive-question-filter .archive-filter-bar {
+  margin-bottom: 0;
+}
+
+.archive-question-filter-count {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+}
+
 .archive-filter-btn {
   display: inline-flex;
   align-items: center;
