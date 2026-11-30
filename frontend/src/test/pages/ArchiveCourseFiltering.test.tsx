@@ -22,6 +22,21 @@ vi.mock('../../services/questionsApi', () => ({
   getArchiveQuestions: vi.fn(),
   updateArchiveQuestions: vi.fn(),
   deleteArchiveEntry: vi.fn(),
+  getCollectionExtensionParameters: vi.fn().mockResolvedValue({
+    request_id: 'req-1',
+    topic: 'Test',
+    language: 'de',
+    count: 10,
+    types: ['SCQ'],
+    difficulty_distribution: { easy: 1, medium: 0, hard: 0 },
+    has_context: false,
+    has_upload_context: false,
+    course_ids: [],
+  }),
+  startCollectionExtension: vi.fn(),
+  getArchiveDrafts: vi.fn().mockResolvedValue({ request_id: 'req-1', drafts: [] }),
+  acceptArchiveDrafts: vi.fn(),
+  discardArchiveDrafts: vi.fn(),
 }));
 
 const mockListCourses = vi.mocked(listCourses);

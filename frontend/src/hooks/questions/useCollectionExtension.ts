@@ -6,14 +6,20 @@ import { useCallback, useRef, useState } from 'react';
 import { useJobContext } from '../../context/JobContext';
 import { ApiError, NetworkError } from '../../error-handling/AppErrors';
 import {
+  acceptArchiveDrafts,
+  discardArchiveDrafts,
+  getArchiveDrafts,
   getCollectionExtensionParameters,
   startCollectionExtension,
 } from '../../services/questionsApi';
 import {
   EXTENSION_COUNT_MAX,
   EXTENSION_COUNT_MIN,
+  type ArchiveDraft,
   type CollectionExtensionParameters,
 } from '../../types/collectionExtension';
+import type { GeneratedQuestion } from '../../types/generatedQuestion';
+import { calculateQuestionDiff } from '../../utils/questionUtils';
 
 export const DEFAULT_EXTENSION_COUNT = 10;
 
@@ -44,15 +50,37 @@ export function toExtensionErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unbekannter Fehler.';
 }
 
+export function getSharedCourseIds(questions: GeneratedQuestion[]): string[] {
+  if (questions.length === 0) return [];
+  const [first, ...rest] = questions;
+  const firstIds = Array.from(new Set(first.course_ids ?? []));
+  return firstIds.filter((courseId) =>
+    rest.every((question) => (question.course_ids ?? []).includes(courseId)),
+  );
+}
+
 export function useCollectionExtension(requestId: string) {
-  const { activeJob, addJob } = useJobContext();
+  const { activeJob, addJob, dismissJob } = useJobContext();
   const [parameters, setParameters] = useState<CollectionExtensionParameters | null>(null);
   const [isLoadingParameters, setIsLoadingParameters] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [drafts, setDrafts] = useState<ArchiveDraft[]>([]);
+  const [originalDrafts, setOriginalDrafts] = useState<ArchiveDraft[]>([]);
+  const [selectedDraftIds, setSelectedDraftIds] = useState<string[]>([]);
+  const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([]);
+  const [isLoadingDrafts, setIsLoadingDrafts] = useState(false);
+  const [isSubmittingDrafts, setIsSubmittingDrafts] = useState(false);
+  const [draftsError, setDraftsError] = useState<string | null>(null);
   const startLock = useRef(false); // synchron, da setState bei Doppelklick zu spät greift
+  const parametersRef = useRef<CollectionExtensionParameters | null>(null);
+  parametersRef.current = parameters;
 
   const hasActiveJob = activeJob?.status === 'pending' || activeJob?.status === 'running';
+  const extensionJobError =
+    activeJob?.jobType === 'extend_questions' && activeJob.status === 'failed'
+      ? (activeJob.errorMessage ?? 'Die Erweiterung der Sammlung ist fehlgeschlagen.')
+      : null;
 
   const loadParameters = useCallback(async () => {
     setIsLoadingParameters(true);
@@ -66,6 +94,143 @@ export function useCollectionExtension(requestId: string) {
       setIsLoadingParameters(false);
     }
   }, [requestId]);
+
+  const loadDrafts = useCallback(
+    async (fallbackQuestions: GeneratedQuestion[] = []) => {
+      setIsLoadingDrafts(true);
+      setDraftsError(null);
+      try {
+        const response = await getArchiveDrafts(requestId);
+        const loadedDrafts = response.drafts ?? [];
+        setDrafts(loadedDrafts);
+        setOriginalDrafts(structuredClone(loadedDrafts));
+        // Als doppelt markierte Entwürfe standardmäßig abwählen.
+        setSelectedDraftIds(
+          loadedDrafts.filter((draft) => !draft.duplicate_of).map((draft) => draft.id),
+        );
+
+        if (loadedDrafts.length > 0) {
+          let sharedCourses = getSharedCourseIds(fallbackQuestions);
+          if (parametersRef.current?.request_id === requestId) {
+            sharedCourses = parametersRef.current.course_ids;
+          } else if (typeof getCollectionExtensionParameters === 'function') {
+            try {
+              const loadedParams = await getCollectionExtensionParameters(requestId);
+              setParameters(loadedParams);
+              sharedCourses = loadedParams.course_ids;
+            } catch {
+              // Fallback auf lokal berechnete gemeinsame LVs beibehalten.
+            }
+          }
+          setSelectedCourseIds(sharedCourses);
+        } else {
+          setSelectedCourseIds([]);
+        }
+      } catch (caught) {
+        setDrafts([]);
+        setOriginalDrafts([]);
+        setSelectedDraftIds([]);
+        setDraftsError(toExtensionErrorMessage(caught));
+      } finally {
+        setIsLoadingDrafts(false);
+      }
+    },
+    [requestId],
+  );
+
+  const toggleDraftSelection = useCallback((draftId: string) => {
+    setSelectedDraftIds((previous) =>
+      previous.includes(draftId)
+        ? previous.filter((id) => id !== draftId)
+        : [...previous, draftId],
+    );
+  }, []);
+
+  const updateDraft = useCallback((updatedDraft: ArchiveDraft) => {
+    setDrafts((previous) =>
+      previous.map((draft) => (draft.id === updatedDraft.id ? updatedDraft : draft)),
+    );
+  }, []);
+
+  const toggleCourseSelection = useCallback((courseId: string) => {
+    setSelectedCourseIds((previous) =>
+      previous.includes(courseId)
+        ? previous.filter((id) => id !== courseId)
+        : [...previous, courseId],
+    );
+  }, []);
+
+  const acceptSelectedDrafts = useCallback(
+    async (onCollectionReload?: () => Promise<void> | void): Promise<boolean> => {
+      if (selectedDraftIds.length === 0 || isSubmittingDrafts) {
+        return false;
+      }
+      setIsSubmittingDrafts(true);
+      setDraftsError(null);
+      try {
+        const selectedDrafts = drafts.filter((draft) => selectedDraftIds.includes(draft.id));
+        const changes = calculateQuestionDiff(selectedDrafts, originalDrafts);
+        await acceptArchiveDrafts(requestId, {
+          generated_question_ids: selectedDraftIds,
+          changes,
+          course_ids: selectedCourseIds,
+        });
+        setDrafts([]);
+        setOriginalDrafts([]);
+        setSelectedDraftIds([]);
+        if (activeJob?.jobType === 'extend_questions' && activeJob.status === 'completed') {
+          dismissJob();
+        }
+        await onCollectionReload?.();
+        return true;
+      } catch (caught) {
+        setDraftsError(toExtensionErrorMessage(caught));
+        return false;
+      } finally {
+        setIsSubmittingDrafts(false);
+      }
+    },
+    [
+      selectedDraftIds,
+      isSubmittingDrafts,
+      drafts,
+      originalDrafts,
+      requestId,
+      selectedCourseIds,
+      activeJob,
+      dismissJob,
+    ],
+  );
+
+  const discardAllDrafts = useCallback(
+    async (onCollectionReload?: () => Promise<void> | void): Promise<boolean> => {
+      if (drafts.length === 0 || isSubmittingDrafts) {
+        return false;
+      }
+      setIsSubmittingDrafts(true);
+      setDraftsError(null);
+      try {
+        await discardArchiveDrafts(
+          requestId,
+          drafts.map((draft) => draft.id),
+        );
+        setDrafts([]);
+        setOriginalDrafts([]);
+        setSelectedDraftIds([]);
+        if (activeJob?.jobType === 'extend_questions' && activeJob.status === 'completed') {
+          dismissJob();
+        }
+        await onCollectionReload?.();
+        return true;
+      } catch (caught) {
+        setDraftsError(toExtensionErrorMessage(caught));
+        return false;
+      } finally {
+        setIsSubmittingDrafts(false);
+      }
+    },
+    [drafts, isSubmittingDrafts, requestId, activeJob, dismissJob],
+  );
 
   // Gibt true zurück, wenn ein Job gestartet wurde.
   const start = useCallback(
@@ -104,7 +269,20 @@ export function useCollectionExtension(requestId: string) {
     isStarting,
     hasActiveJob,
     error,
+    extensionJobError,
+    drafts,
+    selectedDraftIds,
+    selectedCourseIds,
+    isLoadingDrafts,
+    isSubmittingDrafts,
+    draftsError,
     loadParameters,
+    loadDrafts,
+    toggleDraftSelection,
+    updateDraft,
+    toggleCourseSelection,
+    acceptSelectedDrafts,
+    discardAllDrafts,
     start,
     resetError,
   };

@@ -14,7 +14,13 @@ import type {
 } from '../types/api';
 
 import type { JobCreateResponse } from '../types/jobs';
-import type { CollectionExtensionParameters } from '../types/collectionExtension';
+import type {
+  AcceptArchiveDraftsRequest,
+  AcceptArchiveDraftsResponse,
+  ArchiveDraftsResponse,
+  CollectionExtensionParameters,
+  DiscardArchiveDraftsResponse,
+} from '../types/collectionExtension';
 
 import { toNumber } from '../utils/numberUtils';
 import { apiCall, API_BASE_URL } from './apiClient';
@@ -92,6 +98,46 @@ export async function startCollectionExtension(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ count }),
+    },
+  );
+}
+
+// Lädt offene Entwürfe einer Sammlung inklusive Duplikatmarkierung.
+export async function getArchiveDrafts(
+  requestId: string,
+): Promise<ArchiveDraftsResponse> {
+  return apiCall<ArchiveDraftsResponse>(
+    `${API_BASE_URL}/api/archive/${encodeURIComponent(requestId)}/drafts`,
+    { method: 'GET' },
+  );
+}
+
+// Übernimmt ausgewählte Entwürfe (inkl. optionaler Änderungen und LV-Zuordnung) in die Sammlung.
+export async function acceptArchiveDrafts(
+  requestId: string,
+  payload: AcceptArchiveDraftsRequest,
+): Promise<AcceptArchiveDraftsResponse> {
+  return apiCall<AcceptArchiveDraftsResponse>(
+    `${API_BASE_URL}/api/archive/${encodeURIComponent(requestId)}/drafts/accept`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+// Verwirft ausgewählte Entwürfe einer Sammlung, ohne die Sammlung zu verändern.
+export async function discardArchiveDrafts(
+  requestId: string,
+  generatedQuestionIds: string[],
+): Promise<DiscardArchiveDraftsResponse> {
+  return apiCall<DiscardArchiveDraftsResponse>(
+    `${API_BASE_URL}/api/archive/${encodeURIComponent(requestId)}/drafts/discard`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ generated_question_ids: generatedQuestionIds }),
     },
   );
 }

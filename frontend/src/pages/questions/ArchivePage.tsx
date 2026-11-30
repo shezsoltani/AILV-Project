@@ -1,9 +1,10 @@
 // src/pages/ArchivePage.tsx
 // Orchestrator: schaltet zwischen Themen-Liste und Detail-Ansicht und steuert den Lösch-Dialog.
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ConfirmDialog } from '../../components/shared';
+import { useJobContext } from '../../context/JobContext';
 import { readArchiveCourseIds } from '../../utils/archiveCourseUrl';
 import { useArchiveWorkflow } from '../../hooks/questions/useArchiveWorkflow';
 import { ArchiveTopicListView } from './ArchiveTopicListView';
@@ -50,8 +51,37 @@ export const ArchivePage: React.FC = () => {
     handleCancelEdit,
     handleSaveArchivedQuestions,
     handleSaveQuestionCourses,
+    handleReloadCollection,
     handleDeleteArchiveEntry,
   } = useArchiveWorkflow(initialCourseIds);
+  const { activeJob } = useJobContext();
+  const openedCompletedJobIdRef = useRef<string | null>(null);
+
+  const completedExtensionRequestId =
+    activeJob?.jobType === 'extend_questions' && activeJob.status === 'completed'
+      ? (activeJob.resultData as { request_id?: string } | null)?.request_id ?? null
+      : null;
+
+  // Beim Klick auf die JobStatusBar (oder beim Wechsel nach /archive nach Abschluss) die Sammlung öffnen.
+  useEffect(() => {
+    if (!completedExtensionRequestId || !activeJob) return;
+    if (!selectedRequestId && openedCompletedJobIdRef.current !== activeJob.jobId) {
+      openedCompletedJobIdRef.current = activeJob.jobId;
+      handleTopicSelect(completedExtensionRequestId);
+    }
+  }, [completedExtensionRequestId, activeJob, selectedRequestId]);
+
+  useEffect(() => {
+    function handleOpenActiveJob(): void {
+      if (completedExtensionRequestId) {
+        handleTopicSelect(completedExtensionRequestId);
+      }
+    }
+    window.addEventListener('open-active-job-modal', handleOpenActiveJob);
+    return () => {
+      window.removeEventListener('open-active-job-modal', handleOpenActiveJob);
+    };
+  }, [completedExtensionRequestId]);
 
   const activeFilterName = React.useMemo(() => {
     let base: string | null = null;
@@ -136,6 +166,7 @@ export const ArchivePage: React.FC = () => {
           onArchivedQuestionChange={handleArchivedQuestionChange}
           onCancelEdit={handleCancelEdit}
           onSaveArchivedQuestions={handleSaveArchivedQuestions}
+          onReloadCollection={handleReloadCollection}
           onRequestDelete={openDeleteDialog}
           activeFilterName={activeFilterName}
           courses={courses}

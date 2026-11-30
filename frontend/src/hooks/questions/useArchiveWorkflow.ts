@@ -161,38 +161,55 @@ export function useArchiveWorkflow(initialCourseIds: string[] = []) {
   }, [searchTerm, selectedCourseIds, filterUnassigned]);
 
   // Lade Fragen, wenn ein Thema ausgewählt wurde – mit Erhalt des aktiven Filters
-  useEffect(() => {
+  const loadSelectedQuestions = useCallback(async () => {
     if (!selectedRequestId) {
       resetSelectedTopicState();
       return;
     }
 
-    const loadQuestions = async () => {
-      setIsLoadingQuestions(true);
-      resetQuestionViewBeforeLoad();
-      try {
-        const currentFilter: ArchiveFilterOptions = filterUnassigned
-            ? { unassigned: true }
-            : selectedCourseIds.length > 0
-                ? { courseIds: selectedCourseIds }
-                : {};
-        const response = await getArchiveQuestions(selectedRequestId, currentFilter);
-        setArchivedQuestions(response.questions);
-        setEditableQuestions([]); // Leeren beim Laden
-        setSelectedTopic(response.topic);
-      } catch (error) {
-        console.error('Fehler beim Laden der archivierten Fragen:', error);
-        setQuestionsError(getUserFriendlyMessage(error));
-        setArchivedQuestions([]);
-        setEditableQuestions([]);
-        setSelectedTopic(null);
-      } finally {
-        setIsLoadingQuestions(false);
-      }
-    };
-
-    loadQuestions();
+    setIsLoadingQuestions(true);
+    resetQuestionViewBeforeLoad();
+    try {
+      const currentFilter: ArchiveFilterOptions = filterUnassigned
+          ? { unassigned: true }
+          : selectedCourseIds.length > 0
+              ? { courseIds: selectedCourseIds }
+              : {};
+      const response = await getArchiveQuestions(selectedRequestId, currentFilter);
+      setArchivedQuestions(response.questions);
+      setEditableQuestions([]); // Leeren beim Laden
+      setSelectedTopic(response.topic);
+    } catch (error) {
+      console.error('Fehler beim Laden der archivierten Fragen:', error);
+      setQuestionsError(getUserFriendlyMessage(error));
+      setArchivedQuestions([]);
+      setEditableQuestions([]);
+      setSelectedTopic(null);
+    } finally {
+      setIsLoadingQuestions(false);
+    }
   }, [selectedRequestId, filterUnassigned, selectedCourseIds, resetQuestionViewBeforeLoad, resetSelectedTopicState]);
+
+  useEffect(() => {
+    void loadSelectedQuestions();
+  }, [loadSelectedQuestions]);
+
+  // Lädt nach Übernehmen/Verwerfen von Entwürfen die aktuelle Sammlung und Themenübersicht neu.
+  const handleReloadCollection = useCallback(async () => {
+    if (!selectedRequestId) return;
+    try {
+      const response = await getArchiveQuestions(selectedRequestId, activeFilter);
+      setArchivedQuestions(response.questions);
+      setEditableQuestions([]);
+      setSelectedTopic(response.topic);
+
+      const topicsResponse = await getArchiveTopics(searchTerm || undefined, activeFilter);
+      setTopics(topicsResponse.topics);
+    } catch (error) {
+      console.error('Fehler beim Neuladen der Sammlung:', error);
+      setQuestionsError(getUserFriendlyMessage(error));
+    }
+  }, [selectedRequestId, activeFilter, searchTerm]);
 
   // Zurück zur Themen-Liste — Reset erfolgt automatisch über den useEffect
   const handleBackToList = () => {
@@ -370,6 +387,7 @@ export function useArchiveWorkflow(initialCourseIds: string[] = []) {
     handleCancelEdit,
     handleSaveArchivedQuestions,
     handleSaveQuestionCourses,
+    handleReloadCollection,
     handleDeleteArchiveEntry,
   };
 }

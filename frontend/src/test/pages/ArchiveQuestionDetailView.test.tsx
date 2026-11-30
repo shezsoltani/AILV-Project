@@ -29,6 +29,9 @@ const getParamsMock = vi.fn().mockResolvedValue({
 vi.mock('../../services/questionsApi', () => ({
   getCollectionExtensionParameters: (...args: unknown[]) => getParamsMock(...args),
   startCollectionExtension: vi.fn(),
+  getArchiveDrafts: vi.fn().mockResolvedValue({ request_id: 'request-1', drafts: [] }),
+  acceptArchiveDrafts: vi.fn(),
+  discardArchiveDrafts: vi.fn(),
 }));
 
 const COURSES: Course[] = [

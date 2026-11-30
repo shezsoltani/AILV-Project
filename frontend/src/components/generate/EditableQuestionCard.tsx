@@ -14,6 +14,7 @@ interface EditableQuestionCardProps {
   onQuestionChange?: (updatedQuestion: GeneratedQuestion) => void;
   showCorrectAnswer?: boolean;
   readOnly?: boolean;
+  headerExtra?: React.ReactNode; // optionaler Zusatz im Kartenkopf (z. B. Auswahl/Duplikat-Badge bei Entwürfen)
   footer?: React.ReactNode; // optionaler Bereich am Kartenende (z. B. LV-Zuordnung im Archiv)
 }
 
@@ -24,6 +25,7 @@ export const EditableQuestionCard: React.FC<EditableQuestionCardProps> = ({
   onQuestionChange,
   showCorrectAnswer = false,
   readOnly = false,
+  headerExtra,
   footer,
 }) => {
   const [localQuestion, setLocalQuestion] = useState<GeneratedQuestion>(question);
@@ -134,6 +136,7 @@ export const EditableQuestionCard: React.FC<EditableQuestionCardProps> = ({
             <option value="medium">Mittel</option>
             <option value="hard">Schwer</option>
           </select>
+          {headerExtra}
         </div>
         {questionNumber && totalQuestions && (
           <span className="question-number">
