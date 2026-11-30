@@ -1,7 +1,9 @@
-from .llm_selection import create_provider
+from collections.abc import Callable
 from uuid import UUID
+
 from sqlalchemy.orm import Session
 
+from .llm_selection import create_provider
 from ..persistence.job_repository import update_job
 from ..persistence.generation_repo import create_generation_request_db
 from ..models.generate_models import GenerateRequest
@@ -55,6 +57,8 @@ async def run_question_batches(
     start_batch: int = 1,
     accumulated_questions: list | None = None,
     existing_request_id: UUID | None = None,
+    *,
+    before_write: Callable[[], None] | None = None,
 ) -> tuple[list, UUID]:
     llm_provider = create_provider(req)
     if accumulated_questions is None:
@@ -83,12 +87,18 @@ async def run_question_batches(
     else:
         shared_request_id = existing_request_id
 
+    def write_batch_status(**fields) -> None:
+        if before_write is not None:
+            before_write()
+        update_job(db, job_id, **fields)
+
+    store_options = {"before_store": before_write} if before_write is not None else {}
+
     for i, batch_size in enumerate(batches, start=1):
         if i < start_batch:
             continue
 
-        update_job(
-            db, job_id,
+        write_batch_status(
             batch_current=i,
             batch_total=n,
             progress=0,
@@ -107,33 +117,19 @@ async def run_question_batches(
                     existing_request_id=shared_request_id,
                     custom_prompts=batch_custom_prompts,
                     llm_provider=llm_provider,
+                    **store_options,
                 )
-
-                accumulated_questions.extend(
-                    [q.model_dump(mode="json") for q in response.questions]
-                )
-
-                update_job(
-                    db, job_id,
-                    batch_retrying=False,
-                    result_data={
-                        "request_id": str(shared_request_id),
-                        "questions": accumulated_questions,
-                    },
-                )
-
-                last_error = None
-                break  # Batch erfolgreich — nächster Batch
 
             # Abbruch durch den Nutzer sofort nach oben durchreichen, kein Retry.
             except JobCancelledError:
                 raise
             except Exception as e:
+                if before_write is not None:
+                    db.rollback()
                 last_error = e
 
                 if attempt < BATCH_RETRY_MAX:
-                    update_job(
-                        db, job_id,
+                    write_batch_status(
                         batch_retrying=True,
                         progress=0,
                         stage_label=(
@@ -141,12 +137,24 @@ async def run_question_batches(
                             f"(Versuch {attempt} von {BATCH_RETRY_MAX})"
                         ),
                     )
+            else:
+                last_error = None
+                break
 
         if last_error is not None:
             raise Exception(
                 f"Batch {i} von {n} konnte nach {BATCH_RETRY_MAX} Versuchen nicht "
                 f"abgeschlossen werden (Schritt '{last_stage_label}'): {str(last_error)}"
             ) from last_error
+
+        accumulated_questions.extend(q.model_dump(mode="json") for q in response.questions)
+        write_batch_status(
+            batch_retrying=False,
+            result_data={
+                "request_id": str(shared_request_id),
+                "questions": accumulated_questions,
+            },
+        )
 
     return accumulated_questions, shared_request_id
 

@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, BackgroundTasks
 from sqlalchemy.orm import Session
 
 from ..models.generate_models import GenerateRequest, GenerateResponse
-from ..models.job_models import JobCreateResponse
+from ..models.job_models import JOB_TYPE_GENERATE_QUESTIONS, JobCreateResponse
 from ..services.validators.request_validator import GenerateRequestValidator
 from ..services.job_runner import run_questions_job
 from ..persistence.job_repository import create_job
@@ -38,7 +38,7 @@ async def generate(
     job = create_job(
         db=db,
         user_id=current_user.id,
-        job_type="questions",
+        job_type=JOB_TYPE_GENERATE_QUESTIONS,
         request_data=req.model_dump(mode="json"),
     )
 

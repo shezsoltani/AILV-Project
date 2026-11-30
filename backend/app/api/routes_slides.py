@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from ..models.slides_models import SlidesGenerateRequest
 from ..models.slides_finalize_models import FinalizeSlidesRequest, FinalizeSlidesResponse
-from ..models.job_models import JobCreateResponse
+from ..models.job_models import JOB_TYPE_GENERATE_SLIDES, JobCreateResponse
 from ..services.validators.slides_request_validator import SlidesGenerateRequestValidator
 from ..services.finalization.slides_finalize_service import finalize_slides
 from ..services.job_runner import run_slides_job
@@ -29,7 +29,7 @@ async def generate_slides(
     job = create_job(
         db=db,
         user_id=current_user.id,
-        job_type="slides",
+        job_type=JOB_TYPE_GENERATE_SLIDES,
         request_data=req.model_dump(mode="json"),
     )
 

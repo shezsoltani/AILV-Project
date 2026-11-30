@@ -25,14 +25,6 @@ class QuestionGenerationPersistence(Protocol):
         existing_request_id: Optional[UUID] = None,
     ) -> ORMGenerationRequest: ...
 
-    def get_latest_prompt(
-        self,
-        db: Session,
-        *,
-        request_id: UUID,
-        stage: str,
-    ) -> Optional[PromptEntry]: ...
-
     def store_questions(
         self,
         db: Session,
@@ -86,15 +78,6 @@ class SqlQuestionGenerationPersistence:
         if existing_request_id is not None:
             return get_generation_request(db, existing_request_id)
         return create_generation_request_db(db, req, user_id)
-
-    def get_latest_prompt(
-        self,
-        db: Session,
-        *,
-        request_id: UUID,
-        stage: str,
-    ) -> Optional[PromptEntry]:
-        return get_latest_prompt_by_stage(db=db, request_id=request_id, stage=stage)
 
     def store_questions(
         self,
