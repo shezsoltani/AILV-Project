@@ -6,17 +6,26 @@ from sqlalchemy.orm import Session
 
 from ..core.auth_utils import get_current_user
 from ..db import get_db
+from ..models.archive_models import (
+    AcceptArchiveDraftsRequest, AcceptArchiveDraftsResponse, ArchiveDraftSelection,
+    ArchiveDraftsResponse, DiscardArchiveDraftsResponse,
+)
 from ..models.generate_models import GenerateRequest, Language
 from ..models.job_models import JOB_TYPE_EXTEND_QUESTIONS, JobCreateResponse
 from ..models.sql_models import GenerationRequest, Question, User
 from ..persistence.archive_repo import get_questions_by_request_id
 from ..persistence.course_repo import get_course_ids_for_questions
-from ..persistence.job_repository import create_job, find_active_extension_job
+from ..persistence.job_repository import create_job, expire_extension_jobs, find_active_extension_job
+from ..persistence.question_repo import delete_generated_questions_by_request
+from ..services.archive.draft_service import (
+    accept_archive_drafts, discard_archive_drafts, list_archive_drafts,
+    load_question_collection as _load_collection,
+)
 from ..services.archive.collection_request_builder import build_collection_request
 from ..services.job_runner import run_questions_job
 from ..services.llm_selection import resolve_selection
 
-router = APIRouter(prefix="/archive/{request_id}/generate-more")
+router = APIRouter(prefix="/archive/{request_id}")
 
 
 class GenerateMoreRequest(BaseModel):
@@ -36,20 +45,6 @@ class GenerateMoreParameters(BaseModel):
     course_ids: list[UUID]
 
 
-def _load_collection(
-    db: Session, request_id: UUID, user_id: UUID, *, lock: bool = False
-) -> GenerationRequest:
-    query = db.query(GenerationRequest).filter(GenerationRequest.id == request_id)
-    if lock:
-        query = query.with_for_update()
-    collection = query.first()
-    if collection is None or collection.request_type != "questions":
-        raise HTTPException(404, "Question collection not found.")
-    if collection.user_id != user_id:
-        raise HTTPException(403, "Access denied.")
-    return collection
-
-
 def _build_request(
     collection: GenerationRequest, count: int, questions: list[Question]
 ) -> GenerateRequest:
@@ -59,7 +54,7 @@ def _build_request(
         raise HTTPException(422, "Invalid stored collection parameters.") from exc
 
 
-@router.get("/parameters", response_model=GenerateMoreParameters)
+@router.get("/generate-more/parameters", response_model=GenerateMoreParameters)
 def get_generate_more_parameters(
     request_id: UUID,
     db: Session = Depends(get_db),
@@ -84,7 +79,7 @@ def get_generate_more_parameters(
     )
 
 
-@router.post("", response_model=JobCreateResponse, status_code=202)
+@router.post("/generate-more", response_model=JobCreateResponse, status_code=202)
 def generate_more(
     request_id: UUID,
     payload: GenerateMoreRequest,
@@ -107,7 +102,8 @@ def _create_extension_job(
     db: Session, request_id: UUID, user_id: UUID, count: int
 ) -> tuple[JobCreateResponse, dict]:
     collection = _load_collection(db, request_id, user_id, lock=True)
-    active_job = find_active_extension_job(db, request_id, user_id)
+    expire_extension_jobs(db, request_id, user_id)
+    active_job = find_active_extension_job(db, request_id, user_id, include_expired=True)
     if active_job is not None:
         raise HTTPException(409, {
             "code": "job_active",
@@ -121,6 +117,35 @@ def _create_extension_job(
         "existing_request_id": str(request_id),
         "generation_request": req.model_dump(mode="json"),
     }
+    delete_generated_questions_by_request(db, request_id)
     # create_job commits while the collection row is still locked.
     job = create_job(db, user_id, JOB_TYPE_EXTEND_QUESTIONS, request_data)
     return JobCreateResponse(job_id=job.id, status=job.status), request_data
+
+
+@router.get("/drafts", response_model=ArchiveDraftsResponse)
+def get_drafts(
+    request_id: UUID, db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ArchiveDraftsResponse:
+    return ArchiveDraftsResponse(
+        request_id=request_id, drafts=list_archive_drafts(db, request_id, current_user.id),
+    )
+
+
+@router.post("/drafts/accept", response_model=AcceptArchiveDraftsResponse)
+def accept_drafts(
+    request_id: UUID, payload: AcceptArchiveDraftsRequest, db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> AcceptArchiveDraftsResponse:
+    count = accept_archive_drafts(db, request_id, current_user.id, payload)
+    return AcceptArchiveDraftsResponse(request_id=request_id, accepted_count=count)
+
+
+@router.post("/drafts/discard", response_model=DiscardArchiveDraftsResponse)
+def discard_drafts(
+    request_id: UUID, payload: ArchiveDraftSelection, db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> DiscardArchiveDraftsResponse:
+    count = discard_archive_drafts(db, request_id, current_user.id, payload.generated_question_ids)
+    return DiscardArchiveDraftsResponse(request_id=request_id, discarded_count=count)

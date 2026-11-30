@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -9,6 +11,7 @@ from ..services.finalization.finalize_service import finalize_questions
 from ..db import get_db
 from ..core.auth_utils import get_current_user
 from ..models.sql_models import User, GenerationRequest
+from ..persistence.job_repository import find_active_extension_job
 
 router = APIRouter()
 
@@ -18,10 +21,20 @@ def finalize_questions_endpoint(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    # Ownership Check
+    try:
+        return _finalize_questions_endpoint(req, db, current_user.id)
+    except Exception:
+        db.rollback()
+        raise
+
+
+def _finalize_questions_endpoint(
+    req: FinalizeQuestionsRequest, db: Session, user_id: UUID,
+) -> FinalizeQuestionsResponse:
     generation_request = (
         db.query(GenerationRequest)
         .filter(GenerationRequest.id == req.request_id)
+        .with_for_update()
         .first()
     )
 
@@ -31,7 +44,7 @@ def finalize_questions_endpoint(
             detail="Generation request not found",
         )
 
-    if generation_request.user_id != current_user.id:
+    if generation_request.user_id != user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Not allowed to finalize this request",
@@ -43,7 +56,9 @@ def finalize_questions_endpoint(
             detail=f"This endpoint only finalizes question requests, not '{generation_request.request_type}' requests.",
         )
 
-    count = finalize_questions(db=db, req=req, user_id=current_user.id)
+    if find_active_extension_job(db, req.request_id, user_id, include_expired=True):
+        raise HTTPException(409, "Question collection has an unfinished extension job.")
+    count = finalize_questions(db=db, req=req, user_id=user_id)
 
     return FinalizeQuestionsResponse(
         success=True,

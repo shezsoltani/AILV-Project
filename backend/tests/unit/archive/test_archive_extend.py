@@ -29,6 +29,8 @@ def start_dependencies(monkeypatch):
     create_job = Mock(return_value=SimpleNamespace(id=uuid4(), status="pending"))
     monkeypatch.setattr(routes, "find_active_extension_job", find_job)
     monkeypatch.setattr(routes, "create_job", create_job)
+    monkeypatch.setattr(routes, "expire_extension_jobs", Mock())
+    monkeypatch.setattr(routes, "delete_generated_questions_by_request", Mock())
     monkeypatch.setattr(routes, "get_questions_by_request_id", Mock(return_value=[]))
     monkeypatch.setattr(routes, "resolve_selection", Mock(side_effect=lambda req: req))
     return db, user, locked_query, find_job, create_job
@@ -82,7 +84,8 @@ def test_start_schedules_shared_runner_with_collection_request(start_dependencie
 
     result = routes.generate_more(collection_id, routes.GenerateMoreRequest(count=3), tasks, db, user)
 
-    find_job.assert_called_once_with(db, collection_id, user.id)
+    find_job.assert_called_once_with(db, collection_id, user.id, include_expired=True)
+    routes.delete_generated_questions_by_request.assert_called_once_with(db, collection_id)
     request_data = create_job.call_args.args[3]
     assert create_job.call_args.args[2] == JOB_TYPE_EXTEND_QUESTIONS
     assert request_data["existing_request_id"] == str(collection_id)

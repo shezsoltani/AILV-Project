@@ -5,6 +5,7 @@ from ..db import JobSessionLocal
 from ..persistence.job_repository import get_job, lock_collection_for_extension_job, update_job
 from ..models.generate_models import GenerateRequest
 from ..models.slides_models import SlidesGenerateRequest
+from .archive.draft_service import fail_extension_job
 from .batch_runner import run_question_batches, run_slide_batches, JobCancelledError
 
 def ensure_job_not_cancelled(db, job_id: UUID) -> None:
@@ -68,12 +69,16 @@ async def run_questions_job(
         )
 
     except JobCancelledError:
+        if existing_request_id is not None:
+            db.rollback()
+            fail_extension_job(db, existing_request_id, user_id, job_id,
+                               error_message="Nachgenerierung wurde beendet.")
         return
     except Exception as e:
         if existing_request_id is not None:
             db.rollback()
-            if not lock_collection_for_extension_job(db, existing_request_id, user_id, job_id):
-                return
+            fail_extension_job(db, existing_request_id, user_id, job_id, error_message=str(e))
+            return
         update_job(
             db,
             job_id,

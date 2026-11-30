@@ -510,6 +510,8 @@ async def test_expired_extension_worker_does_not_start_a_batch(
     job_id, user_id, request_id, db, session_factory, monkeypatch,
 ):
     monkeypatch.setattr("app.services.job_runner.lock_collection_for_extension_job", lambda *_: False)
+    cleanup = MagicMock()
+    monkeypatch.setattr("app.services.job_runner.fail_extension_job", cleanup)
     batch_runner = AsyncMock()
 
     await run_questions_job(
@@ -518,6 +520,9 @@ async def test_expired_extension_worker_does_not_start_a_batch(
     )
 
     batch_runner.assert_not_awaited()
+    cleanup.assert_called_once_with(
+        db, request_id, user_id, job_id, error_message="Nachgenerierung wurde beendet.",
+    )
     db.commit.assert_not_called()
     db.close.assert_called_once()
 

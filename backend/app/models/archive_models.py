@@ -2,10 +2,11 @@
 # Pydantic-Modelle für das Archiv finalisierter Fragen
 
 from uuid import UUID
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from typing import List, Optional
 from datetime import datetime
 
+from .finalization_models import FinalQuestion
 from .generate_models import GeneratedQuestion
 
 
@@ -52,3 +53,41 @@ class ArchiveDeleteResponse(BaseModel):
     success: bool
     request_id: UUID
     message: str
+
+class ArchiveDraftsResponse(BaseModel):
+    request_id: UUID
+    drafts: list[GeneratedQuestion]
+
+
+class ArchiveDraftSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    generated_question_ids: list[UUID] = Field(min_length=1)
+
+    @field_validator("generated_question_ids")
+    @classmethod
+    def unique_ids(cls, ids: list[UUID]) -> list[UUID]:
+        if len(set(ids)) != len(ids):
+            raise ValueError("Draft IDs must be unique.")
+        return ids
+
+
+class AcceptArchiveDraftsRequest(ArchiveDraftSelection):
+    changes: list[FinalQuestion] = Field(default_factory=list)
+    course_ids: list[UUID] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_changes(self):
+        edited_ids = {change.generated_question_id for change in self.changes}
+        if len(edited_ids) != len(self.changes) or not edited_ids <= set(self.generated_question_ids):
+            raise ValueError("Each change must refer to a distinct selected draft.")
+        return self
+
+
+class AcceptArchiveDraftsResponse(BaseModel):
+    request_id: UUID
+    accepted_count: int
+
+
+class DiscardArchiveDraftsResponse(BaseModel):
+    request_id: UUID
+    discarded_count: int

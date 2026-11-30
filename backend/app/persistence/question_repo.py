@@ -30,3 +30,12 @@ def delete_generated_questions_by_request(
         .filter(GeneratedQuestion.request_id == request_id)
         .delete(synchronize_session=False)
     )
+
+def get_generated_questions_by_ids(db: Session, question_ids: list[UUID]) -> list[GeneratedQuestion]:
+    return db.query(GeneratedQuestion).filter(GeneratedQuestion.id.in_(question_ids)).all()
+
+
+def delete_generated_questions_by_ids(db: Session, request_id: UUID, question_ids: list[UUID]) -> int:
+    return db.query(GeneratedQuestion).filter(
+        GeneratedQuestion.request_id == request_id, GeneratedQuestion.id.in_(question_ids),
+    ).delete(synchronize_session=False)

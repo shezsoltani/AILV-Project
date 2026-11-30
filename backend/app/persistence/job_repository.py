@@ -12,26 +12,38 @@ EXTENSION_JOB_TIMEOUT = timedelta(minutes=15)
 ACTIVE_JOB_STATUSES = ("pending", "running")
 
 
-def find_active_extension_job(
-    db: Session, request_id: UUID, user_id: UUID, *, lock: bool = False
-) -> Job | None:
-    query = db.query(Job).filter(
+def _unfinished_extension_jobs(db: Session, request_id: UUID, user_id: UUID):
+    return db.query(Job).filter(
         Job.user_id == user_id,
         Job.job_type == JOB_TYPE_EXTEND_QUESTIONS,
         Job.request_data["existing_request_id"].astext == str(request_id),
         Job.status.in_(ACTIVE_JOB_STATUSES),
-        Job.updated_at > func.clock_timestamp() - EXTENSION_JOB_TIMEOUT,
     )
+
+
+def find_active_extension_job(
+    db: Session, request_id: UUID, user_id: UUID, *,
+    lock: bool = False, include_expired: bool = False,
+) -> Job | None:
+    query = _unfinished_extension_jobs(db, request_id, user_id)
+    if not include_expired:
+        query = query.filter(Job.updated_at > func.clock_timestamp() - EXTENSION_JOB_TIMEOUT)
     if lock:
         query = query.with_for_update()
     return query.populate_existing().first()
 
 
-def lock_collection_for_extension_job(
-    db: Session, request_id: UUID, user_id: UUID, job_id: UUID
-) -> bool:
-    """Keep the collection and job locked until the guarded write commits."""
-    collection = (
+def expire_extension_jobs(db: Session, request_id: UUID, user_id: UUID) -> None:
+    _unfinished_extension_jobs(db, request_id, user_id).filter(
+        Job.updated_at <= func.clock_timestamp() - EXTENSION_JOB_TIMEOUT
+    ).update(
+        {Job.status: "failed", Job.error_message: "Zeitlimit für die Nachgenerierung überschritten."},
+        synchronize_session=False,
+    )
+
+
+def lock_question_collection(db: Session, request_id: UUID, user_id: UUID) -> bool:
+    return (
         db.query(GenerationRequest.id)
         .filter(
             GenerationRequest.id == request_id,
@@ -40,8 +52,13 @@ def lock_collection_for_extension_job(
         )
         .with_for_update()
         .first()
-    )
-    if collection is None:
+    ) is not None
+
+
+def lock_collection_for_extension_job(
+    db: Session, request_id: UUID, user_id: UUID, job_id: UUID
+) -> bool:
+    if not lock_question_collection(db, request_id, user_id):
         return False
     job = find_active_extension_job(db, request_id, user_id, lock=True)
     return job is not None and job.id == job_id
@@ -68,8 +85,13 @@ def create_job(
 def get_job(
     db: Session,
     job_id: UUID,
+    *,
+    lock: bool = False,
 ) -> Job | None:
-    return db.query(Job).filter(Job.id == job_id).first()
+    query = db.query(Job).filter(Job.id == job_id)
+    if lock:
+        query = query.with_for_update().populate_existing()
+    return query.first()
 
 
 def update_job(
