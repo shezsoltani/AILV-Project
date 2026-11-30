@@ -3,11 +3,17 @@
 
 from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from typing import List, Optional
+from typing import List, Literal, Optional
 from datetime import datetime
 
 from .finalization_models import FinalQuestion
 from .generate_models import GeneratedQuestion
+
+
+class DuplicateOf(BaseModel):
+    """Verweis auf die Quelle eines Duplikats in der Entwurfsvorschau."""
+    kind: Literal["existing", "draft", "original"]
+    id: UUID
 
 
 # Einzelnes Archiv-Thema mit Metadaten
@@ -54,9 +60,14 @@ class ArchiveDeleteResponse(BaseModel):
     request_id: UUID
     message: str
 
+class ArchiveDraft(GeneratedQuestion):
+    """Entwurf inkl. optionaler Duplikatsmarkierung."""
+    duplicate_of: Optional[DuplicateOf] = None
+
+
 class ArchiveDraftsResponse(BaseModel):
     request_id: UUID
-    drafts: list[GeneratedQuestion]
+    drafts: list[ArchiveDraft]
     target_question_id: Optional[UUID] = None
 
 
