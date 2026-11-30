@@ -22,6 +22,8 @@ vi.mock('../../services/questionsApi', () => ({
   getArchiveDrafts: vi.fn(),
   acceptArchiveDrafts: vi.fn(),
   discardArchiveDrafts: vi.fn(),
+  regenerateArchiveQuestion: vi.fn(),
+  replaceArchiveQuestion: vi.fn(),
 }));
 
 const COURSES: Course[] = [
@@ -352,6 +354,172 @@ describe('DraftPreview & Erweiterungsjob-Fortschritt', () => {
 
     expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Verwerfen' })).toBeEnabled();
+  });
+});
+
+describe('Einzelne Frage neu generieren & Vergleichsansicht', () => {
+  const ALTERNATIVE: ArchiveDraft = {
+    id: 'alt-draft-1',
+    question: 'Alternative zu Frage 1',
+    type: 'SCQ',
+    difficulty: 'easy',
+    choices: ['Neu A', 'Neu B'],
+    correct_index: 1,
+    duplicate_of: null,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    localStorage.clear();
+    vi.mocked(questionsApi.getCollectionExtensionParameters).mockResolvedValue({
+      request_id: 'req-1',
+      topic: 'Lineare Algebra',
+      language: 'de',
+      count: 1,
+      types: ['SCQ'],
+      difficulty_distribution: { easy: 1, medium: 0, hard: 0 },
+      has_context: false,
+      has_upload_context: false,
+      course_ids: ['course-1'],
+    });
+    vi.mocked(questionsApi.getArchiveDrafts).mockResolvedValue({
+      request_id: 'req-1',
+      drafts: [],
+      target_question_id: null,
+    });
+  });
+
+  it('startet über "Neu generieren" an der Fragenkarte einen Job und sperrt die Aktion währenddessen', async () => {
+    vi.mocked(questionsApi.regenerateArchiveQuestion).mockResolvedValue({
+      job_id: 'regen-job-1',
+      status: 'pending',
+    });
+    vi.mocked(jobsApi.getJobStatus).mockResolvedValue({
+      job_id: 'regen-job-1',
+      job_type: 'extend_questions',
+      status: 'running',
+      progress: 25,
+      batch_current: 1,
+      batch_total: 1,
+      batch_retrying: false,
+      stage_label: 'Generierung läuft...',
+      result_data: null,
+      error_message: null,
+    });
+
+    renderDetailView();
+    const regenButtons = await screen.findAllByRole('button', { name: 'Neu generieren' });
+    expect(regenButtons).toHaveLength(2);
+    expect(regenButtons[0]).toBeEnabled();
+
+    fireEvent.click(regenButtons[0]);
+
+    await waitFor(() => {
+      expect(questionsApi.regenerateArchiveQuestion).toHaveBeenCalledWith('existing-1');
+    });
+
+    // Während der Job aktiv ist, sind alle "Neu generieren"-Buttons gesperrt
+    await waitFor(() => {
+      screen.getAllByRole('button', { name: 'Neu generieren' }).forEach((btn) => {
+        expect(btn).toBeDisabled();
+      });
+    });
+  });
+
+  it('zeigt bisherige Frage und Alternative nebeneinander an', async () => {
+    vi.mocked(questionsApi.getArchiveDrafts).mockResolvedValue({
+      request_id: 'req-1',
+      drafts: [ALTERNATIVE],
+      target_question_id: 'existing-1',
+    });
+
+    renderDetailView();
+
+    expect(
+      await screen.findByRole('heading', { name: 'Vergleich: Bisherige Frage & Alternative' }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Bisherige Frage' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Neue Alternative' })).toBeInTheDocument();
+    expect(screen.getAllByDisplayValue('Bestehende Frage 1').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByDisplayValue('Alternative zu Frage 1')).toBeInTheDocument();
+  });
+
+  it('ersetzt die bestehende Frage über "Ersetzen" und lädt die Sammlung neu', async () => {
+    const onReload = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(questionsApi.getArchiveDrafts).mockResolvedValue({
+      request_id: 'req-1',
+      drafts: [ALTERNATIVE],
+      target_question_id: 'existing-1',
+    });
+    vi.mocked(questionsApi.replaceArchiveQuestion).mockResolvedValue({
+      request_id: 'req-1',
+      question_id: 'existing-1',
+      question: { ...ALTERNATIVE, id: 'existing-1' },
+    });
+
+    renderDetailView(onReload);
+    await screen.findByRole('heading', { name: 'Vergleich: Bisherige Frage & Alternative' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ersetzen' }));
+
+    await waitFor(() => {
+      expect(questionsApi.replaceArchiveQuestion).toHaveBeenCalledWith('existing-1', 'alt-draft-1');
+    });
+    expect(questionsApi.acceptArchiveDrafts).not.toHaveBeenCalled();
+    await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+  });
+
+  it('übernimmt die Alternative über "Zusätzlich übernehmen" und lädt die Sammlung neu', async () => {
+    const onReload = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(questionsApi.getArchiveDrafts).mockResolvedValue({
+      request_id: 'req-1',
+      drafts: [ALTERNATIVE],
+      target_question_id: 'existing-1',
+    });
+    vi.mocked(questionsApi.acceptArchiveDrafts).mockResolvedValue({
+      request_id: 'req-1',
+      accepted_count: 1,
+    });
+
+    renderDetailView(onReload);
+    await screen.findByRole('heading', { name: 'Vergleich: Bisherige Frage & Alternative' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zusätzlich übernehmen' }));
+
+    await waitFor(() => {
+      expect(questionsApi.acceptArchiveDrafts).toHaveBeenCalledWith('req-1', {
+        generated_question_ids: ['alt-draft-1'],
+        changes: [{ generated_question_id: 'alt-draft-1' }],
+        course_ids: ['course-1', 'course-2'],
+      });
+    });
+    expect(questionsApi.replaceArchiveQuestion).not.toHaveBeenCalled();
+    await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
+  });
+
+  it('verwirft die Alternative über "Verwerfen", ohne die Frage zu verändern', async () => {
+    const onReload = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(questionsApi.getArchiveDrafts).mockResolvedValue({
+      request_id: 'req-1',
+      drafts: [ALTERNATIVE],
+      target_question_id: 'existing-1',
+    });
+    vi.mocked(questionsApi.discardArchiveDrafts).mockResolvedValue({
+      request_id: 'req-1',
+      discarded_count: 1,
+    });
+
+    renderDetailView(onReload);
+    await screen.findByRole('heading', { name: 'Vergleich: Bisherige Frage & Alternative' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }));
+
+    await waitFor(() => {
+      expect(questionsApi.discardArchiveDrafts).toHaveBeenCalledWith('req-1', ['alt-draft-1']);
+    });
+    expect(questionsApi.replaceArchiveQuestion).not.toHaveBeenCalled();
+    expect(questionsApi.acceptArchiveDrafts).not.toHaveBeenCalled();
+    await waitFor(() => expect(onReload).toHaveBeenCalledTimes(1));
   });
 });
 

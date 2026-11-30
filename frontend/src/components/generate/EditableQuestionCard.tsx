@@ -14,6 +14,8 @@ interface EditableQuestionCardProps {
   onQuestionChange?: (updatedQuestion: GeneratedQuestion) => void;
   showCorrectAnswer?: boolean;
   readOnly?: boolean;
+  onRegenerate?: (questionId: string) => void;
+  isRegenerateDisabled?: boolean;
   headerExtra?: React.ReactNode; // optionaler Zusatz im Kartenkopf (z. B. Auswahl/Duplikat-Badge bei Entwürfen)
   footer?: React.ReactNode; // optionaler Bereich am Kartenende (z. B. LV-Zuordnung im Archiv)
 }
@@ -25,6 +27,8 @@ export const EditableQuestionCard: React.FC<EditableQuestionCardProps> = ({
   onQuestionChange,
   showCorrectAnswer = false,
   readOnly = false,
+  onRegenerate,
+  isRegenerateDisabled = false,
   headerExtra,
   footer,
 }) => {
@@ -138,11 +142,23 @@ export const EditableQuestionCard: React.FC<EditableQuestionCardProps> = ({
           </select>
           {headerExtra}
         </div>
-        {questionNumber && totalQuestions && (
-          <span className="question-number">
-            Frage {questionNumber} von {totalQuestions}
-          </span>
-        )}
+        <div className="question-header-right">
+          {onRegenerate && (
+            <button
+              type="button"
+              className="secondary-button question-regenerate-button"
+              onClick={() => onRegenerate(localQuestion.id)}
+              disabled={isRegenerateDisabled}
+            >
+              Neu generieren
+            </button>
+          )}
+          {questionNumber && totalQuestions && (
+            <span className="question-number">
+              Frage {questionNumber} von {totalQuestions}
+            </span>
+          )}
+        </div>
       </header>
 
       <div className="question-text-container">

@@ -20,6 +20,7 @@ import type {
   ArchiveDraftsResponse,
   CollectionExtensionParameters,
   DiscardArchiveDraftsResponse,
+  ReplaceArchiveQuestionResponse,
 } from '../types/collectionExtension';
 
 import { toNumber } from '../utils/numberUtils';
@@ -138,6 +139,31 @@ export async function discardArchiveDrafts(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ generated_question_ids: generatedQuestionIds }),
+    },
+  );
+}
+
+// Startet die Neugenerierung einer einzelnen archivierten Frage (HTTP 202).
+export async function regenerateArchiveQuestion(
+  questionId: string,
+): Promise<JobCreateResponse> {
+  return apiCall<JobCreateResponse>(
+    `${API_BASE_URL}/api/archive/questions/${encodeURIComponent(questionId)}/regenerate`,
+    { method: 'POST' },
+  );
+}
+
+// Ersetzt eine archivierte Frage durch den ausgewählten Entwurf.
+export async function replaceArchiveQuestion(
+  questionId: string,
+  generatedQuestionId: string,
+): Promise<ReplaceArchiveQuestionResponse> {
+  return apiCall<ReplaceArchiveQuestionResponse>(
+    `${API_BASE_URL}/api/archive/questions/${encodeURIComponent(questionId)}/replace`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ generated_question_id: generatedQuestionId }),
     },
   );
 }

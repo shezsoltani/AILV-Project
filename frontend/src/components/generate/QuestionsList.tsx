@@ -9,6 +9,8 @@ interface QuestionsListProps<T extends GeneratedQuestion = GeneratedQuestion> {
   questions: T[]; // Array aller generierten Fragen
   onQuestionChange?: (updatedQuestion: T) => void; // Funktion bei Frageänderung (optional für read-only)
   readOnly?: boolean; // Wenn true, werden Fragen nicht editierbar angezeigt
+  onRegenerateQuestion?: (questionId: string) => void; // optionaler "Neu generieren"-Trigger je Karte
+  isRegenerateDisabled?: boolean;
   description?: React.ReactNode; // Optionaler Beschreibungstext (null blendet Beschreibung aus)
   renderQuestionHeader?: (question: T, index: number) => React.ReactNode; // optionaler Zusatz im Kartenkopf
   renderQuestionFooter?: (question: T) => React.ReactNode; // optionaler Zusatz unter jeder Frage
@@ -18,6 +20,8 @@ export function QuestionsList<T extends GeneratedQuestion = GeneratedQuestion>({
   questions,
   onQuestionChange,
   readOnly = false,
+  onRegenerateQuestion,
+  isRegenerateDisabled = false,
   description,
   renderQuestionHeader,
   renderQuestionFooter,
@@ -54,6 +58,8 @@ export function QuestionsList<T extends GeneratedQuestion = GeneratedQuestion>({
             onQuestionChange={onQuestionChange ? (updated) => onQuestionChange(updated as T) : undefined}
             showCorrectAnswer={showCorrectAnswer}
             readOnly={readOnly}
+            onRegenerate={onRegenerateQuestion}
+            isRegenerateDisabled={isRegenerateDisabled}
             headerExtra={renderQuestionHeader?.(q, index)}
             footer={renderQuestionFooter?.(q)}
           />

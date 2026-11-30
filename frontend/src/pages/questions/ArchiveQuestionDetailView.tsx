@@ -162,7 +162,10 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
   const hasActiveJob = activeJob?.status === 'pending' || activeJob?.status === 'running';
 
   const {
+    isStarting: isStartingExtension,
+    error: extensionError,
     drafts,
+    targetQuestionId,
     selectedDraftIds,
     selectedCourseIds: draftCourseIds,
     isLoadingDrafts,
@@ -174,8 +177,19 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
     updateDraft,
     toggleCourseSelection: toggleDraftCourseSelection,
     acceptSelectedDrafts,
+    replaceTargetQuestion,
+    addAlternativeQuestion,
     discardAllDrafts,
+    regenerateQuestion,
   } = useCollectionExtension(selectedRequestId);
+
+  const targetQuestion = useMemo(
+    () =>
+      targetQuestionId
+        ? archivedQuestions.find((question) => question.id === targetQuestionId) ?? null
+        : null,
+    [targetQuestionId, archivedQuestions],
+  );
 
   const archivedQuestionsRef = useRef(archivedQuestions);
   archivedQuestionsRef.current = archivedQuestions;
@@ -255,6 +269,7 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
         <ErrorBanner message={questionsError} />
         <ErrorBanner message={saveError} />
         <ErrorBanner message={deleteError} />
+        <ErrorBanner message={extensionError} />
         <ErrorBanner message={extensionJobError} />
         {assignmentNotice && <div className="success-banner" role="status">{assignmentNotice}</div>}
         {saveSuccess && (
@@ -270,6 +285,7 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
           selectedDraftIds={selectedDraftIds}
           selectedCourseIds={draftCourseIds}
           courses={courses}
+          targetQuestion={targetQuestion}
           isLoading={isLoadingDrafts}
           isSubmitting={isSubmittingDrafts}
           error={draftsError}
@@ -277,6 +293,8 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
           onDraftChange={updateDraft}
           onToggleCourse={toggleDraftCourseSelection}
           onAccept={() => acceptSelectedDrafts(onReloadCollection)}
+          onReplace={() => replaceTargetQuestion(onReloadCollection)}
+          onAddAlternative={() => addAlternativeQuestion(onReloadCollection)}
           onDiscard={() => discardAllDrafts(onReloadCollection)}
         />
 
@@ -456,6 +474,8 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
                       questions={visibleQuestions}
                       onQuestionChange={isEditMode ? onArchivedQuestionChange : undefined}
                       readOnly={!isEditMode}
+                      onRegenerateQuestion={!isEditMode ? regenerateQuestion : undefined}
+                      isRegenerateDisabled={hasActiveJob || isStartingExtension || isLoadingQuestions || isSaving || isDeleting}
                       renderQuestionFooter={isEditMode ? undefined : (question) => (
                           <QuestionCourseAssignment question={question} courses={courses} onSave={onSaveQuestionCourses} />
                       )}
