@@ -4,7 +4,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { getJobStatus } from '../services/jobsApi';
 
-type JobType = 'generate_questions' | 'generate_slides';
+export type JobType = 'generate_questions' | 'generate_slides' | 'extend_questions';
 type JobStatus = 'pending' | 'running' | 'completed' | 'failed';
 
 export interface ActiveJob {

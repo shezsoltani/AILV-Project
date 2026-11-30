@@ -8,6 +8,10 @@ import type { Course } from '../../types/courses';
 import type { ArchiveTopic } from '../../types/api';
 import type { GeneratedQuestion } from '../../types/generatedQuestion';
 
+vi.mock('../../context/JobContext', () => ({
+  useJobContext: () => ({ activeJob: null, addJob: vi.fn(), dismissJob: vi.fn() }),
+}));
+
 vi.mock('../../services/coursesApi', () => ({
   listCourses: vi.fn(),
   setQuestionCourses: vi.fn(),

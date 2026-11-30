@@ -14,6 +14,7 @@ import type {
 } from '../types/api';
 
 import type { JobCreateResponse } from '../types/jobs';
+import type { CollectionExtensionParameters } from '../types/collectionExtension';
 
 import { toNumber } from '../utils/numberUtils';
 import { apiCall, API_BASE_URL } from './apiClient';
@@ -66,6 +67,31 @@ export async function generateQuestions(
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(payload),
+    },
+  );
+}
+
+// Lädt die vom Backend übernommenen Parameter für "Weitere Fragen generieren".
+export async function getCollectionExtensionParameters(
+  requestId: string,
+): Promise<CollectionExtensionParameters> {
+  return apiCall<CollectionExtensionParameters>(
+    `${API_BASE_URL}/api/archive/${encodeURIComponent(requestId)}/generate-more/parameters`,
+    { method: 'GET' },
+  );
+}
+
+// Startet den asynchronen Job zur Erweiterung einer Sammlung (HTTP 202).
+export async function startCollectionExtension(
+  requestId: string,
+  count: number,
+): Promise<JobCreateResponse> {
+  return apiCall<JobCreateResponse>(
+    `${API_BASE_URL}/api/archive/${encodeURIComponent(requestId)}/generate-more`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ count }),
     },
   );
 }

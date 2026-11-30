@@ -52,6 +52,10 @@ const workflowState = vi.hoisted(() => ({
   handleDeleteArchiveEntry: vi.fn(),
 }));
 
+vi.mock('../../context/JobContext', () => ({
+  useJobContext: () => ({ activeJob: null, addJob: vi.fn(), dismissJob: vi.fn() }),
+}));
+
 vi.mock('../../hooks/questions/useArchiveWorkflow', () => ({
   useArchiveWorkflow: () => workflowState,
 }));

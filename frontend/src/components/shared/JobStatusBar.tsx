@@ -28,7 +28,12 @@ export const JobStatusBar: React.FC = () => {
   const isCompleted = activeJob.status === 'completed';
   const isRunning = activeJob.status === 'pending' || activeJob.status === 'running';
   const isFailed = activeJob.status === 'failed';
-  const route = activeJob.jobType === 'generate_questions' ? '/generate' : '/slides/generate';
+  const route =
+    activeJob.jobType === 'generate_questions'
+      ? '/generate'
+      : activeJob.jobType === 'extend_questions'
+        ? '/archive'
+        : '/slides/generate';
   const stageText = resolveStageText(progress);
   const stageLabel = isCompleted
     ? 'Generierung abgeschlossen'

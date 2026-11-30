@@ -9,6 +9,8 @@ import type { Course } from '../../types/courses';
 import { useState } from 'react';
 import { ApiError } from '../../error-handling/AppErrors';
 import { ClipboardList } from 'lucide-react';
+import { ExtendCollectionDialog } from '../../components/archive';
+import { useJobContext } from '../../context/JobContext';
 
 interface ArchiveQuestionDetailViewProps {
   selectedRequestId: string;
@@ -144,8 +146,17 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
                                                                                       onRequestDelete,
                                                                                       activeFilterName,
                                                                                     }) => {
+  const { activeJob } = useJobContext();
+  const [isExtendDialogOpen, setIsExtendDialogOpen] = useState(false);
+  const hasActiveJob = activeJob?.status === 'pending' || activeJob?.status === 'running';
+
   return (
       <div className="page">
+        <ExtendCollectionDialog
+            isOpen={isExtendDialogOpen}
+            requestId={selectedRequestId}
+            onClose={() => setIsExtendDialogOpen(false)}
+        />
         {/* Button zum Zurückkehren zur Themen-Liste */}
         <div className="archive-back-button">
           <button
@@ -249,6 +260,15 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
                         />
                       </svg>
                       Bearbeiten
+                    </button>
+                    <button
+                        type="button"
+                        className="secondary-button archive-button-with-icon"
+                        onClick={() => setIsExtendDialogOpen(true)}
+                        disabled={isLoadingQuestions || isSaving || isDeleting || hasActiveJob}
+                        title={hasActiveJob ? 'Es läuft bereits ein Job.' : undefined}
+                    >
+                      Weitere Fragen generieren
                     </button>
                     <ExportDropdownButton
                         jobId={selectedRequestId}
