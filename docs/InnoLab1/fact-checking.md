@@ -1,9 +1,210 @@
-# Fact-Checking: Testplan und Ergebnisse (SCRUM-16 Folgeticket)
+# Fact-Checking: Spezifikation, Ablauf und Datenmodell (SCRUM-62 / SCRUM-13)
 
-Format, Statuswerte und Regeln: siehe Epic SCRUM-62.
-Testunterlagen: `backend/tests/fixtures/fact_check/` (aus SCRUM-66).
+Dieses Dokument legt verbindlich fest, wie die automatisierte Quellenprüfung (Fact-Checking) für generierte Fragen abläuft, welches Datenformat verwendet wird und wie Fehler- sowie Randfälle behandelt werden.
 
-## Aufbau des Fact-Check-Prompts
+---
+
+## 1. Zweck & Grundregeln
+
+Das Fact-Checking ermöglicht es Lehrenden nachzuvollziehen, ob und durch welche konkreten Textstellen eine generierte Frage durch ihre bereitgestellten Unterlagen belegt ist.
+
+### Grundregeln:
+1. **Keine Veränderung von Fragen:** Das Fact-Checking prüft ausschließlich; es verändert weder Fragetext, Distraktoren, richtige Antworten noch Begründungen.
+2. **Geprüft wird nur gegen den Kontext:** Es wird ausschließlich der mitgegebene Text (`context_text` und/oder `upload_context`) herangezogen, kein allgemeines Weltwissen des Modells.
+3. **Wörtliche Zitate:** Jedes Zitat in `evidence` muss wörtlich im Kontext vorkommen. Dies wird strikt vom Backend verifiziert, nicht vom Sprachmodell.
+4. **Fehlertoleranz (Graceful Degradation):** Schlägt das Fact-Checking fehl, bricht der Gesamtauftrag **nicht** ab. Die Fragen werden normal ausgeliefert und gespeichert (Status `not_checked`).
+5. **Bedingte Ausführung:** Die Prüfung findet **nur** statt, wenn ein Kontext übergeben wurde. Ohne Kontext entfällt die Stufe vollständig.
+6. **Provider-Kompatibilität:** Das Fact-Checking funktioniert gleichermaßen mit OpenAI- und lokalen Ollama-Modellen.
+
+---
+
+## 2. Datenmodell & Ergebnisformat (`fact_check`)
+
+Jede generierte Frage erhält ein optionales Objekt `fact_check`.
+
+### 2.1 Felddefinitionen
+
+```json
+{
+  "status": "supported | partially_supported | not_supported | not_checked",
+  "evidence": ["Wörtliches Zitat 1", "Wörtliches Zitat 2"],
+  "note": "Kurze Begründung in einem Satz."
+}
+```
+
+| Feld | Typ | Beschreibung |
+|---|---|---|
+| `status` | String | Einer der vier definierten Statuswerte (`supported`, `partially_supported`, `not_supported`, `not_checked`). |
+| `evidence` | List[str] | Liste wörtlicher Zitate aus dem Kontext. Bei `not_supported` und `not_checked` stets eine leere Liste (`[]`). |
+| `note` | String | Prägnante Begründung bzw. Zusammenfassung in einem Satz. |
+
+#### Statuswerte im Detail:
+- **`supported`**: Frage und korrekte Antwort(en) sind vollständig durch die Unterlagen belegt. Mindestens ein wörtliches Zitat in `evidence`.
+- **`partially_supported`**: Nur ein Teil der Aussage oder Antwort ist belegt. Mindestens ein wörtliches Zitat in `evidence`; `note` erläutert, was fehlt.
+- **`not_supported`**: Die Unterlagen enthalten keine Belege für die Frage/Antwort. `evidence` ist eine leere Liste (`[]`).
+- **`not_checked`**: Die Prüfung konnte nicht erfolgreich durchgeführt werden (z. B. Timeout, Modellfehler, Validierungsfehlschlag) **oder** die Frage wurde nachträglich manuell bearbeitet. Dieser Status wird **ausschließlich vom Backend** gesetzt, niemals vom LLM.
+
+> **Wichtig:** Wurde bei der Generierung kein Kontext mitgegeben (`context_text = null` und `upload_context = null`), bleibt das Feld `fact_check` leer (`null`).
+
+### 2.2 TypeScript / Pydantic Modell
+
+```python
+class FactCheckResult(BaseModel):
+    status: Literal["supported", "partially_supported", "not_supported", "not_checked"]
+    evidence: list[str] = Field(default_factory=list)
+    note: str
+
+class GeneratedQuestion(BaseModel):
+    id: Optional[UUID] = None
+    question: str
+    type: str
+    difficulty: str
+    choices: Optional[list[str]] = None
+    correct_index: Optional[int] = None
+    correct_indices: Optional[list[int]] = None
+    answer: Optional[str] = None
+    rationale: Optional[str] = None
+    fact_check: Optional[FactCheckResult] = None
+```
+
+### 2.3 Beispiel: Vollständiges Fragenobjekt in der API-Antwort
+
+```json
+{
+  "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "question": "Was besagt die erste Normalform (1NF) im relationalen Datenbankmodell?",
+  "type": "SCQ",
+  "difficulty": "easy",
+  "choices": [
+    "Alle Attributwerte müssen atomar sein und frei von Wiederholungsgruppen.",
+    "Jede Tabelle muss mindestens zwei Fremdschlüssel besitzen.",
+    "Alle Tabellenspalten müssen verschlüsselt vorliegen."
+  ],
+  "correct_index": 0,
+  "rationale": "Die 1NF verlangt atomare Wertebereiche ohne zusammengesetzte Attribute.",
+  "fact_check": {
+    "status": "supported",
+    "evidence": [
+      "Die erste Normalform (1NF) verlangt, dass alle Attributwerte atomar sind, also keine Wiederholungsgruppen enthalten."
+    ],
+    "note": "Die Anforderung der 1NF wird in den Unterlagen wörtlich definiert."
+  }
+}
+```
+
+---
+
+## 3. Geprüfte Inhalte je Fragetyp
+
+Um Halluzinationen oder inkorrekte Musterlösungen aufzudecken, prüft die Fact-Checking-Stufe **stets die Kombination aus Frage, richtiger Antwort und Begründung**:
+
+- **Fragetext (`stem` / `question`):** Prüft, ob der Sachverhalt der Frage im Text behandelt wird.
+- **Richtige Antwort(en):**
+  - **SCQ / TRUE_FALSE:** Die durch `choices[correct_index]` ausgewählte Option.
+  - **MCQ (Multiple Choice):** **Alle** als richtig markierten Optionen (`[choices[i] for i in correct_indices]`).
+  - **SHORT_ANSWER:** Die im Feld `answer` hinterlegte Musterantwort.
+- **Begründung (`rationale`):** Erläuterung, warum die Antwort zutrifft.
+
+Distraktoren (falsche Antwortmöglichkeiten) müssen **nicht** in den Unterlagen vorkommen.
+
+---
+
+## 4. Pipeline-Ablauf & Fortschrittsberechnung
+
+Die Fact-Checking-Stufe (`FACT_CHECK`) wird als **4. Stufe** direkt nach `IMPROVE` ausgeführt.
+
+### 4.1 Ablaufdiagramm
+
+```mermaid
+flowchart TD
+    A[Generierungsauftrag empfangen] --> B[Stufe 1: SKELETON]
+    B --> C[Stufe 2: CONTENT]
+    C --> D[Stufe 3: IMPROVE]
+    D --> E{Kontext vorhanden?}
+    E -- Nein --> F[fact_check = null]
+    E -- Ja --> G[Stufe 4: FACT_CHECK]
+    G --> H{Prüfung erfolgreich?}
+    H -- Ja --> I[Ergebnis mit status & evidence anheften]
+    H -- Nein / max. Retries erreicht --> J[status = not_checked, evidence = []]
+    F --> K[Speichern & API-Response ausliefern]
+    I --> K
+    J --> K
+```
+
+### 4.2 Fortschrittsberechnung (`on_progress`)
+
+Die Fortschrittsanzeige passt sich dynamisch an das Vorhandensein von Kontext an:
+
+| Stufe | Mit Kontext (`context_text` oder `upload_context`) | Ohne Kontext |
+|---|---|---|
+| **SKELETON** | 25 % ("Grundstruktur wird erstellt") | 33 % ("Grundstruktur wird erstellt") |
+| **CONTENT** | 50 % ("Inhalte werden generiert") | 66 % ("Inhalte werden generiert") |
+| **IMPROVE** | 75 % ("Fragen werden optimiert") | 100 % ("Fragen werden optimiert") |
+| **FACT_CHECK** | 100 % ("Quellenbelege werden geprüft") | *(entfällt)* |
+
+Bei mehrteiligen Batches (z. B. 25 Fragen) gilt diese Schrittaufteilung proportional je Teilbatch.
+
+---
+
+## 5. Fehlerbehandlung & Ausfallsicherheit
+
+1. **Wiederholungsversuche:**
+   - Pro Fact-Checking-Durchlauf sind bis zu **3 Versuche** (`max_attempts = 3`) zulässig.
+   - Ein Wiederholungsversuch wird ausgelöst bei:
+     - Ungültigem JSON (Parsing-Fehler).
+     - Nicht-Übereinstimmung der Frage-IDs.
+     - Ungültigen Statuswerten.
+     - Fehlenden Pflichtfeldern.
+     - Zitaten, die nicht wörtlich im Kontext vorkommen.
+   - Bei jedem Neuversuch wird dem Prompt der Fehlerkontext (`previous_error`, `attempt`) mitgegeben.
+2. **Fallback bei anhaltendem Fehler:**
+   - Schlagen alle 3 Versuche fehl oder kommt es zu einem Timeout/Dienstausfall des LLMs (z. B. lokaler Ollama-Container offline), wird **keine Exception** nach außen geworfen.
+   - Jede betroffene Frage erhält automatisch:
+     ```json
+     {
+       "status": "not_checked",
+       "evidence": [],
+       "note": "Quellenprüfung konnte nicht erfolgreich durchgeführt werden."
+     }
+     ```
+   - Der Generierungsauftrag wird erfolgreich abgeschlossen und die Fragen stehen dem Nutzer sofort zur Verfügung.
+
+---
+
+## 6. Manuelle Nachbearbeitung von Fragen (SCRUM-63)
+
+Wird eine bereits geprüfte Frage nachträglich von Hand durch die Lehrkraft bearbeitet (z. B. über den Editor im Archiv `PUT /api/archive/{request_id}/questions`):
+- Verändert die Bearbeitung frage- oder antwortrelevante Felder (`stem`, `choices`, `correct_index`, `correct_indices`, `answer`, `rationale`), **verfällt der bisherige Prüfbeleg**.
+- Das Backend setzt in diesem Fall das Feld automatisch auf:
+  ```json
+  {
+    "status": "not_checked",
+    "evidence": [],
+    "note": "Frage wurde manuell nachbearbeitet. Bitte erneut prüfen."
+  }
+  ```
+- Damit wird verhindert, dass modifizierte Fragen fälschlicherweise als durch Quellen belegt ausgewiesen werden.
+
+---
+
+## 7. Grenzen & Validierungsregeln
+
+1. **Kontextlänge & Truncation:**
+   - Der maximale Kontext ist auf **5000 Zeichen** begrenzt (`MAX_EXTRACTED_TEXT_LENGTH = 5000`).
+   - Längere PDFs oder Texte werden nach Whitespace-Normalisierung deterministisch bei 5000 Zeichen abgeschnitten.
+   - Geprüft wird ausschließlich gegen diesen trunkierten Textabschnitt.
+2. **Backend-Validierung der Zitate:**
+   - Ein Zitat gilt nur dann als gültig, wenn es nach String-Normalisierung (Entfernen redundanter Whitespaces, Trimmen) als exakter Teilstring im normalisierten Kontext enthalten ist.
+   - Kann ein vom Modell geliefertes Zitat nicht im Kontext gefunden werden, lehnt der Backend-Validator das Fact-Checking-Ergebnis ab.
+3. **Status-Konsistenz:**
+   - `status == "supported"` erfordert mindestens 1 gültiges Zitat in `evidence`.
+   - `status == "partially_supported"` erfordert mindestens 1 gültiges Zitat in `evidence`.
+   - `status == "not_supported"` erfordert `evidence == []`.
+   - `status == "not_checked"` wird nur serverseitig vergeben.
+
+---
+
+## 8. Aufbau des Fact-Check-Prompts (SCRUM-14)
 
 Die Prompt-Vorlage `FACT_CHECK` liegt in `db-init/02_questions_templates.sql` (jeweils eine Variante für Deutsch und Englisch) und wird als Migration in `db-migrations/003_fact_check_templates.up.sql` eingespielt.
 
@@ -39,36 +240,36 @@ Der Prompt weist das Modell an:
 ]
 ```
 
-- `supported`: Frage und Antwort vollständig belegt → mindestens ein Zitat in `evidence`.
-- `partially_supported`: Nur teilweise belegt → mindestens ein Zitat, `note` erklärt was fehlt.
-- `not_supported`: Nichts in den Unterlagen → `evidence` ist `[]` (leere Liste).
-
 Die Validierung erfolgt durch `backend/app/services/validators/fact_check_validator.py`, der u. a. prüft, ob Zitate wörtlich im Kontext vorkommen (nach Normalisierung).
 
 ### Testdaten
 
 Testunterlagen, Beispielfragen und erwartete Ergebnisse liegen in `backend/tests/fixtures/fact_check/` (erstellt in SCRUM-66). Damit lässt sich der gerenderte Prompt manuell oder automatisiert gegen das erwartete Ergebnis prüfen.
 
-## Testplan
+---
+
+## 9. Testplan & Durchführung (SCRUM-16)
+
+### Testplan
 
 | Nr | Fall | Vorgehen | Erwartung |
 |----|------|----------|-----------|
 | T1 | PDF als Kontext | PDF hochladen, Fragen generieren, speichern, im Archiv abrufen | Jede Frage hat genau ein Ergebnis. Zitate kommen wörtlich im PDF-Text vor. Status passt zur Frage. |
 | T2 | Manueller Kontext | `context_text` eingeben, sonst wie T1 | wie T1 |
-| T3 | Ohne Kontext | Weder `context_text` noch Upload | Prüfung wird übersprungen, Generierung läuft normal durch, kein Fehler. |
+| T3 | Ohne Kontext | Weder `context_text` noch Upload | Prüfung wird übersprungen (`fact_check = null`), Generierung läuft normal durch, kein Fehler. |
 | T4 | Thema passt nicht zu den Unterlagen | Thema bewusst abweichend wählen (z. B. Unterlagen zu Photosynthese, Thema "Mittelalter") | Viele Fragen `not_supported`, keine Zitate bei diesen. |
 | T5 | Mehr als 10 Fragen | 25 Fragen anfordern | Mehrere Batches. Am Ende hat jede Frage ein Ergebnis, keine doppelt, keine fehlt. |
 | T6 | Prüfung schlägt fehl | Ollama während der Prüfung beenden (`docker stop` bzw. Prozess beenden) | Fragen werden trotzdem gespeichert, Prüfstatus `not_checked`, Auftrag bricht nicht ab. |
 | T7 | Falsche Modellantwort (optional) | Falls reproduzierbar: Modell liefert erfundene Zitate | Validator lehnt ab, Modell wird erneut gefragt (Wiederholung sichtbar in `prompts`). |
 
-## Durchführung pro Lauf
+### Durchführung pro Lauf
 
 1. Fragen über die Website oder Swagger (`/docs`) generieren und speichern.
 2. Ergebnis ansehen: `GET /api/jobs/{id}`, Netzwerk-Tab des Browsers oder Datenbank.
 3. Im Archiv abrufen und prüfen, dass das Prüfergebnis mitgespeichert ist (SCRUM-63).
 4. Zahlen notieren (siehe Auswertung unten).
 
-### Status zählen
+#### Status zählen
 
 ```bash
 curl -s http://localhost:8000/api/jobs/<JOB_ID> \
@@ -76,7 +277,7 @@ curl -s http://localhost:8000/api/jobs/<JOB_ID> \
        | group_by(.) | map({(.[0]): length}) | add'
 ```
 
-### Wiederholungen und Dauer (lokale DB, nicht die FH-Datenbank)
+#### Wiederholungen und Dauer (lokale DB, nicht die FH-Datenbank)
 
 ```sql
 SELECT stage,
@@ -89,10 +290,10 @@ GROUP BY stage
 ORDER BY min(created_at);
 ```
 
-Wiederholungen der Prüfung = Anzahl Aufrufe der Fact-Check-Stufe minus Anzahl Batches.
+Wiederholungen der Prüfung = Anzahl Aufrufe der Fact-Check-Stufe minus Anzahl Batches.  
 Dauer = Ende minus Start über alle Stufen des Auftrags (Stufenname in der Tabelle nachsehen).
 
-### Zitate wörtlich prüfen
+#### Zitate wörtlich prüfen
 
 Die Prüfung aus dem Validator wiederverwenden, nicht von Hand vergleichen:
 
@@ -103,7 +304,7 @@ for z in zitate:
     print(normalize_text(z) in kontext, "|", z[:60])
 ```
 
-## Ergebnisse
+### Ergebnisse
 
 | Fall | Modell | Fragen | supported | partially_supported | not_supported | not_checked | Zitate wörtlich | Wiederholungen | Dauer |
 |------|--------|--------|-----------|---------------------|---------------|-------------|-----------------|----------------|-------|
@@ -115,7 +316,7 @@ for z in zitate:
 | T5 | Ollama | | | | | | | | |
 | T6 | Ollama | | | | | | | | |
 
-## Stichprobe von Hand (mit erwarteten Ergebnissen aus SCRUM-66)
+### Stichprobe von Hand (mit erwarteten Ergebnissen aus SCRUM-66)
 
 | Frage | Erwartet | KI-Ergebnis | Stimmt? | Bemerkung |
 |-------|----------|-------------|---------|-----------|
@@ -123,14 +324,13 @@ for z in zitate:
 
 Trefferquote: _ von _ Fragen stimmen mit der Erwartung überein.
 
-## Gefundene Fehler
+### Gefundene Fehler
 
 | Nr | Beschreibung | Schritte zum Nachstellen | Ticket | Nach Behebung erneut geprüft |
 |----|--------------|--------------------------|--------|------------------------------|
 | | | | | |
 
-## Einschränkungen
+### Einschränkungen
 
-- (z. B. Anzeige im Frontend erst Sprint 4)
-- (z. B. kleine lokale Modelle erfinden öfter Zitate)
-- (z. B. OpenAI nicht getestet, kein Key)
+- Anzeige im Frontend erfolgt erst in Sprint 4 (SCRUM-17).
+- Kleine lokale Modelle erfinden öfter Zitate; der Backend-Validator fängt dies jedoch zuverlässig ab.
