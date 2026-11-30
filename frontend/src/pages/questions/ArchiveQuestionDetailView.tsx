@@ -7,15 +7,17 @@ import { ErrorBanner, ExportDropdownButton } from '../../components/shared';
 import type { GeneratedQuestion, QuestionDifficulty } from '../../types/generatedQuestion';
 import type { QuestionType } from '../../types/generate';
 import type { Course } from '../../types/courses';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../../error-handling/AppErrors';
 import { ClipboardList } from 'lucide-react';
 import {
+  DraftPreview,
   ExtendCollectionDialog,
   QuestionFilterBar,
   filterQuestionsByTypeAndDifficulty,
 } from '../../components/archive';
 import { useJobContext } from '../../context/JobContext';
+import { useCollectionExtension } from '../../hooks/questions/useCollectionExtension';
 
 interface ArchiveQuestionDetailViewProps {
   selectedRequestId: string;
@@ -38,6 +40,7 @@ interface ArchiveQuestionDetailViewProps {
   onArchivedQuestionChange: (q: GeneratedQuestion) => void;
   onCancelEdit: () => void;
   onSaveArchivedQuestions: () => void | Promise<void>;
+  onReloadCollection?: () => void | Promise<void>;
   onRequestDelete: (requestId: string) => void;
   activeFilterName?: string | null;
 }
@@ -148,6 +151,7 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
                                                                                       onArchivedQuestionChange,
                                                                                       onCancelEdit,
                                                                                       onSaveArchivedQuestions,
+                                                                                      onReloadCollection,
                                                                                       onRequestDelete,
                                                                                       activeFilterName,
                                                                                     }) => {
@@ -156,6 +160,36 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
   const [selectedTypes, setSelectedTypes] = useState<QuestionType[]>([]);
   const [selectedDifficulties, setSelectedDifficulties] = useState<QuestionDifficulty[]>([]);
   const hasActiveJob = activeJob?.status === 'pending' || activeJob?.status === 'running';
+
+  const {
+    drafts,
+    selectedDraftIds,
+    selectedCourseIds: draftCourseIds,
+    isLoadingDrafts,
+    isSubmittingDrafts,
+    draftsError,
+    extensionJobError,
+    loadDrafts,
+    toggleDraftSelection,
+    updateDraft,
+    toggleCourseSelection: toggleDraftCourseSelection,
+    acceptSelectedDrafts,
+    discardAllDrafts,
+  } = useCollectionExtension(selectedRequestId);
+
+  const archivedQuestionsRef = useRef(archivedQuestions);
+  archivedQuestionsRef.current = archivedQuestions;
+
+  // Offene Entwürfe beim Öffnen der Sammlung sowie nach Abschluss eines Erweiterungsjobs laden.
+  useEffect(() => {
+    void loadDrafts(archivedQuestionsRef.current);
+  }, [selectedRequestId, loadDrafts]);
+
+  useEffect(() => {
+    if (activeJob?.jobType === 'extend_questions' && activeJob.status === 'completed') {
+      void loadDrafts(archivedQuestionsRef.current);
+    }
+  }, [activeJob?.jobId, activeJob?.jobType, activeJob?.status, loadDrafts]);
 
   const sourceQuestions = isEditMode ? editableQuestions : archivedQuestions;
   const visibleQuestions = useMemo(
@@ -221,6 +255,7 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
         <ErrorBanner message={questionsError} />
         <ErrorBanner message={saveError} />
         <ErrorBanner message={deleteError} />
+        <ErrorBanner message={extensionJobError} />
         {assignmentNotice && <div className="success-banner" role="status">{assignmentNotice}</div>}
         {saveSuccess && (
             <div className="success-banner" role="status">
@@ -229,6 +264,21 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
               </div>
             </div>
         )}
+
+        <DraftPreview
+          drafts={drafts}
+          selectedDraftIds={selectedDraftIds}
+          selectedCourseIds={draftCourseIds}
+          courses={courses}
+          isLoading={isLoadingDrafts}
+          isSubmitting={isSubmittingDrafts}
+          error={draftsError}
+          onToggleDraft={toggleDraftSelection}
+          onDraftChange={updateDraft}
+          onToggleCourse={toggleDraftCourseSelection}
+          onAccept={() => acceptSelectedDrafts(onReloadCollection)}
+          onDiscard={() => discardAllDrafts(onReloadCollection)}
+        />
 
         {/* Empty-State wenn keine Fragen gefunden wurden */}
         {!isLoadingQuestions && !questionsError && archivedQuestions.length === 0 && (

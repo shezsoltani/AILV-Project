@@ -20,6 +20,9 @@ vi.mock('../../context/JobContext', async (importOriginal) => {
 vi.mock('../../services/questionsApi', () => ({
   getCollectionExtensionParameters: vi.fn(),
   startCollectionExtension: vi.fn(),
+  getArchiveDrafts: vi.fn().mockResolvedValue({ request_id: 'req-1', drafts: [] }),
+  acceptArchiveDrafts: vi.fn(),
+  discardArchiveDrafts: vi.fn(),
 }));
 
 const QUESTIONS: GeneratedQuestion[] = [
