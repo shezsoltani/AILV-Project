@@ -93,6 +93,19 @@ def generate_more(
     current_user: User = Depends(get_current_user),
 ) -> JobCreateResponse:
     user_id = current_user.id
+    try:
+        response, request_data = _create_extension_job(db, request_id, user_id, payload.count)
+    except Exception:
+        # Release the row lock here, before the event loop schedules a worker.
+        db.rollback()
+        raise
+    background_tasks.add_task(run_questions_job, response.job_id, request_data, user_id)
+    return response
+
+
+def _create_extension_job(
+    db: Session, request_id: UUID, user_id: UUID, count: int
+) -> tuple[JobCreateResponse, dict]:
     collection = _load_collection(db, request_id, user_id, lock=True)
     active_job = find_active_extension_job(db, request_id, user_id)
     if active_job is not None:
@@ -103,12 +116,11 @@ def generate_more(
         })
 
     questions = get_questions_by_request_id(db, request_id)
-    req = resolve_selection(_build_request(collection, payload.count, questions))
+    req = resolve_selection(_build_request(collection, count, questions))
     request_data = {
         "existing_request_id": str(request_id),
         "generation_request": req.model_dump(mode="json"),
     }
     # create_job commits while the collection row is still locked.
     job = create_job(db, user_id, JOB_TYPE_EXTEND_QUESTIONS, request_data)
-    background_tasks.add_task(run_questions_job, job.id, request_data, user_id)
-    return JobCreateResponse(job_id=job.id, status=job.status)
+    return JobCreateResponse(job_id=job.id, status=job.status), request_data

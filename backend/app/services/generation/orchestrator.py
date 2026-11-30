@@ -40,7 +40,9 @@ async def generate_questions(
         "topic": req.topic,
         "count": req.count,
         "types": req.types,
-        "difficulty_distribution": req.difficulty_distribution,
+        "difficulty_distribution": {
+            "easy": 0, "medium": 0, "hard": 0, **req.difficulty_distribution,
+        },
         "language": req.language.value
     }
 

@@ -52,11 +52,14 @@ async def test_successful_flow_runs_stages_in_order_and_reports_progress():
     progress = ProgressRecorder()
 
     response = await orchestrator.generate_questions(
-        make_request(), db=None, user_id=uuid4(),
+        make_request(difficulty_distribution={"easy": 100}), db=None, user_id=uuid4(),
         on_progress=progress, persistence=persistence, stage_runner=runner,
     )
 
     assert [call.stage for call in runner.calls] == ["SKELETON", "CONTENT", "IMPROVE"]
+    assert runner.calls[0].context["difficulty_distribution"] == {
+        "easy": 100, "medium": 0, "hard": 0,
+    }
     progress.assert_events([
         (33, "Grundstruktur wird erstellt"),
         (66, "Inhalte werden generiert"),

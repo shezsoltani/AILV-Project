@@ -51,6 +51,7 @@ def test_start_checks_for_active_job_under_collection_lock(start_dependencies):
     assert error.value.detail["job_id"] == str(job.id)
     assert [event[0] for event in events.mock_calls] == ["lock_collection", "find_active_job"]
     create_job.assert_not_called()
+    db.rollback.assert_called_once()
     assert not tasks.tasks
 
 
