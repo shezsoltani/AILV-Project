@@ -50,4 +50,10 @@ export interface DiscardArchiveDraftsResponse {
   discarded_count: number;
 }
 
+export interface ReplaceArchiveQuestionResponse {
+  request_id: string;
+  question_id: string;
+  question: GeneratedQuestion;
+}
+
 

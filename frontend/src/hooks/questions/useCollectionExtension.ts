@@ -10,6 +10,8 @@ import {
   discardArchiveDrafts,
   getArchiveDrafts,
   getCollectionExtensionParameters,
+  regenerateArchiveQuestion,
+  replaceArchiveQuestion,
   startCollectionExtension,
 } from '../../services/questionsApi';
 import {
@@ -67,6 +69,7 @@ export function useCollectionExtension(requestId: string) {
   const [error, setError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<ArchiveDraft[]>([]);
   const [originalDrafts, setOriginalDrafts] = useState<ArchiveDraft[]>([]);
+  const [targetQuestionId, setTargetQuestionId] = useState<string | null>(null);
   const [selectedDraftIds, setSelectedDraftIds] = useState<string[]>([]);
   const [selectedCourseIds, setSelectedCourseIds] = useState<string[]>([]);
   const [isLoadingDrafts, setIsLoadingDrafts] = useState(false);
@@ -102,24 +105,31 @@ export function useCollectionExtension(requestId: string) {
       try {
         const response = await getArchiveDrafts(requestId);
         const loadedDrafts = response.drafts ?? [];
+        const loadedTargetId = response.target_question_id ?? null;
         setDrafts(loadedDrafts);
         setOriginalDrafts(structuredClone(loadedDrafts));
+        setTargetQuestionId(loadedTargetId);
         // Als doppelt markierte Entwürfe standardmäßig abwählen.
         setSelectedDraftIds(
           loadedDrafts.filter((draft) => !draft.duplicate_of).map((draft) => draft.id),
         );
 
         if (loadedDrafts.length > 0) {
-          let sharedCourses = getSharedCourseIds(fallbackQuestions);
-          if (parametersRef.current?.request_id === requestId) {
+          const targetQuestion = loadedTargetId
+            ? fallbackQuestions.find((question) => question.id === loadedTargetId)
+            : undefined;
+          let sharedCourses = targetQuestion?.course_ids
+            ? [...targetQuestion.course_ids]
+            : getSharedCourseIds(fallbackQuestions);
+          if (!targetQuestion && parametersRef.current?.request_id === requestId) {
             sharedCourses = parametersRef.current.course_ids;
-          } else if (typeof getCollectionExtensionParameters === 'function') {
+          } else if (!targetQuestion && typeof getCollectionExtensionParameters === 'function') {
             try {
               const loadedParams = await getCollectionExtensionParameters(requestId);
               setParameters(loadedParams);
               sharedCourses = loadedParams.course_ids;
             } catch {
-              // Fallback auf lokal berechnete gemeinsame LVs beibehalten.
+              // Fallback auf lokal berechnete gemeinsame LVs beibalten.
             }
           }
           setSelectedCourseIds(sharedCourses);
@@ -129,6 +139,7 @@ export function useCollectionExtension(requestId: string) {
       } catch (caught) {
         setDrafts([]);
         setOriginalDrafts([]);
+        setTargetQuestionId(null);
         setSelectedDraftIds([]);
         setDraftsError(toExtensionErrorMessage(caught));
       } finally {
@@ -177,6 +188,7 @@ export function useCollectionExtension(requestId: string) {
         });
         setDrafts([]);
         setOriginalDrafts([]);
+        setTargetQuestionId(null);
         setSelectedDraftIds([]);
         if (activeJob?.jobType === 'extend_questions' && activeJob.status === 'completed') {
           dismissJob();
@@ -202,6 +214,69 @@ export function useCollectionExtension(requestId: string) {
     ],
   );
 
+  const replaceTargetQuestion = useCallback(
+    async (onCollectionReload?: () => Promise<void> | void): Promise<boolean> => {
+      const alternativeDraft = drafts[0];
+      if (!targetQuestionId || !alternativeDraft || isSubmittingDrafts) {
+        return false;
+      }
+      setIsSubmittingDrafts(true);
+      setDraftsError(null);
+      try {
+        await replaceArchiveQuestion(targetQuestionId, alternativeDraft.id);
+        setDrafts([]);
+        setOriginalDrafts([]);
+        setTargetQuestionId(null);
+        setSelectedDraftIds([]);
+        if (activeJob?.jobType === 'extend_questions' && activeJob.status === 'completed') {
+          dismissJob();
+        }
+        await onCollectionReload?.();
+        return true;
+      } catch (caught) {
+        setDraftsError(toExtensionErrorMessage(caught));
+        return false;
+      } finally {
+        setIsSubmittingDrafts(false);
+      }
+    },
+    [drafts, targetQuestionId, isSubmittingDrafts, activeJob, dismissJob],
+  );
+
+  const addAlternativeQuestion = useCallback(
+    async (onCollectionReload?: () => Promise<void> | void): Promise<boolean> => {
+      const alternativeDraft = drafts[0];
+      if (!alternativeDraft || isSubmittingDrafts) {
+        return false;
+      }
+      setIsSubmittingDrafts(true);
+      setDraftsError(null);
+      try {
+        const changes = calculateQuestionDiff([alternativeDraft], originalDrafts);
+        await acceptArchiveDrafts(requestId, {
+          generated_question_ids: [alternativeDraft.id],
+          changes,
+          course_ids: selectedCourseIds,
+        });
+        setDrafts([]);
+        setOriginalDrafts([]);
+        setTargetQuestionId(null);
+        setSelectedDraftIds([]);
+        if (activeJob?.jobType === 'extend_questions' && activeJob.status === 'completed') {
+          dismissJob();
+        }
+        await onCollectionReload?.();
+        return true;
+      } catch (caught) {
+        setDraftsError(toExtensionErrorMessage(caught));
+        return false;
+      } finally {
+        setIsSubmittingDrafts(false);
+      }
+    },
+    [drafts, isSubmittingDrafts, originalDrafts, requestId, selectedCourseIds, activeJob, dismissJob],
+  );
+
   const discardAllDrafts = useCallback(
     async (onCollectionReload?: () => Promise<void> | void): Promise<boolean> => {
       if (drafts.length === 0 || isSubmittingDrafts) {
@@ -216,6 +291,7 @@ export function useCollectionExtension(requestId: string) {
         );
         setDrafts([]);
         setOriginalDrafts([]);
+        setTargetQuestionId(null);
         setSelectedDraftIds([]);
         if (activeJob?.jobType === 'extend_questions' && activeJob.status === 'completed') {
           dismissJob();
@@ -261,6 +337,28 @@ export function useCollectionExtension(requestId: string) {
     [requestId, hasActiveJob, addJob],
   );
 
+  const regenerateQuestion = useCallback(
+    async (questionId: string): Promise<boolean> => {
+      if (startLock.current || hasActiveJob) return false;
+
+      startLock.current = true;
+      setIsStarting(true);
+      setError(null);
+      try {
+        const result = await regenerateArchiveQuestion(questionId);
+        addJob(result.job_id, 'extend_questions');
+        return true;
+      } catch (caught) {
+        setError(toExtensionErrorMessage(caught));
+        return false;
+      } finally {
+        startLock.current = false;
+        setIsStarting(false);
+      }
+    },
+    [hasActiveJob, addJob],
+  );
+
   const resetError = useCallback(() => setError(null), []);
 
   return {
@@ -271,6 +369,7 @@ export function useCollectionExtension(requestId: string) {
     error,
     extensionJobError,
     drafts,
+    targetQuestionId,
     selectedDraftIds,
     selectedCourseIds,
     isLoadingDrafts,
@@ -282,7 +381,10 @@ export function useCollectionExtension(requestId: string) {
     updateDraft,
     toggleCourseSelection,
     acceptSelectedDrafts,
+    replaceTargetQuestion,
+    addAlternativeQuestion,
     discardAllDrafts,
+    regenerateQuestion,
     start,
     resetError,
   };
