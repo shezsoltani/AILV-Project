@@ -7,3 +7,4 @@ export { PromptEditorModal } from './PromptEditorModal';
 export { GenerationSkeleton } from './GenerationSkeleton';
 export { JobStatusBar } from './JobStatusBar';
 export { ExportDropdownButton, SlidesExportDropdownButton } from './ExportButtons';
+export { AiModelSelect } from './AiModelSelect';

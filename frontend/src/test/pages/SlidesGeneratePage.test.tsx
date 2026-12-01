@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import React from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
@@ -6,9 +6,31 @@ import { ProtectedRoute } from '../../components/routing';
 import { SlidesGeneratePage } from '../../pages/slides/SlidesGeneratePage';
 import { JobContextProvider } from '../../context/JobContext';
 import type { SlidesGenerateResponse } from '../../types/slides';
+import type { GenerationModel } from '../../services/generationModelsApi';
+import { ApiError } from '../../error-handling/AppErrors';
 
 const mockUseAuth = vi.fn();
 const mockGenerateSlides = vi.hoisted(() => vi.fn());
+const mockGetGenerationModels = vi.hoisted(() => vi.fn());
+
+vi.mock('../../services/generationModelsApi', () => ({
+  getGenerationModels: mockGetGenerationModels,
+}));
+
+const MODELS_ALL_AVAILABLE: GenerationModel[] = [
+  { provider: 'openai', model: 'gpt-4o', available: true, reason: null },
+  { provider: 'ollama', model: 'qwen3:8b', available: true, reason: null },
+];
+
+const MODELS_OLLAMA_DOWN: GenerationModel[] = [
+  { provider: 'openai', model: 'gpt-4o', available: true, reason: null },
+  {
+    provider: 'ollama',
+    model: 'qwen3:8b',
+    available: false,
+    reason: 'Ollama ist nicht erreichbar.',
+  },
+];
 
 vi.mock('../../context/AuthContext', () => ({
   useAuth: () => mockUseAuth(),
@@ -163,6 +185,13 @@ function renderSlidesGeneratePage(): void {
   );
 }
 
+async function waitForModels(): Promise<void> {
+  // Die KI-Auswahl lädt die Modelle asynchron; vorher ist "Folien generieren" gesperrt.
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Folien generieren' })).toBeEnabled(),
+  );
+}
+
 function fillRequiredFields(): void {
   fireEvent.change(screen.getByLabelText(/Thema/), {
     target: { value: 'Neuronale Netze' },
@@ -184,6 +213,7 @@ function loginAsUser(): void {
 async function startGeneration(jobId = 'job-1'): Promise<void> {
   mockGenerateSlides.mockResolvedValueOnce({ job_id: jobId, status: 'pending' });
   fillRequiredFields();
+  await waitForModels();
   fireEvent.click(screen.getByRole('button', { name: 'Folien generieren' }));
   // Warten bis der Job im Context registriert und der Skeleton sichtbar ist
   expect(await screen.findByText(/Generierung läuft/)).toBeInTheDocument();
@@ -205,6 +235,8 @@ describe('SlidesGeneratePage – Routing', () => {
   beforeEach(() => {
     mockUseAuth.mockReset();
     mockGenerateSlides.mockReset();
+    mockGetGenerationModels.mockReset();
+    mockGetGenerationModels.mockResolvedValue({ models: MODELS_ALL_AVAILABLE });
     jobControls.reset();
   });
 
@@ -235,6 +267,8 @@ describe('SlidesGeneratePage – Generierung und Jobs', () => {
   beforeEach(() => {
     mockUseAuth.mockReset();
     mockGenerateSlides.mockReset();
+    mockGetGenerationModels.mockReset();
+    mockGetGenerationModels.mockResolvedValue({ models: MODELS_ALL_AVAILABLE });
     jobControls.reset();
     loginAsUser();
   });
@@ -304,6 +338,7 @@ describe('SlidesGeneratePage – Generierung und Jobs', () => {
 
     renderSlidesGeneratePage();
     fillRequiredFields();
+    await waitForModels();
     fireEvent.click(screen.getByRole('button', { name: 'Folien generieren' }));
     expect(await screen.findByText(/Generierung läuft/)).toBeInTheDocument();
     await completeJob(mockFirstResponse);
@@ -315,6 +350,8 @@ describe('SlidesGeneratePage – Generierung und Jobs', () => {
       topic: 'Neuronale Netze',
       slideCount: 5,
       language: 'de',
+      provider: 'openai',
+      model: 'gpt-4o',
     });
 
     await act(async () => {
@@ -339,5 +376,101 @@ describe('SlidesGeneratePage – Generierung und Jobs', () => {
     expect(screen.getByLabelText(/Thema/)).toHaveValue('Neuronale Netze');
     expect(screen.getByLabelText(/Anzahl Folien/)).toHaveValue('5');
     expect(screen.queryByRole('heading', { name: 'Erste Vorschau' })).not.toBeInTheDocument();
+  });
+});
+
+describe('SlidesGeneratePage – KI-Auswahl (SCRUM-71)', () => {
+  beforeEach(() => {
+    mockUseAuth.mockReset();
+    mockGenerateSlides.mockReset();
+    mockGetGenerationModels.mockReset();
+    jobControls.reset();
+    loginAsUser();
+  });
+
+  it('zeigt Anbieter und Modelle vom Backend und wählt OpenAI vor', async () => {
+    mockGetGenerationModels.mockResolvedValue({ models: MODELS_ALL_AVAILABLE });
+    renderSlidesGeneratePage();
+
+    const provider = await screen.findByLabelText('KI-Anbieter');
+    await waitFor(() => expect(provider).toHaveValue('openai'));
+    expect(screen.getByLabelText('Modell')).toHaveValue('gpt-4o');
+    expect(screen.getByRole('option', { name: 'Ollama (lokal)' })).toBeInTheDocument();
+    expect(screen.getByText('OpenAI · gpt-4o')).toBeInTheDocument();
+  });
+
+  it('sendet Ollama und das gewählte Modell an die API', async () => {
+    mockGetGenerationModels.mockResolvedValue({ models: MODELS_ALL_AVAILABLE });
+    mockGenerateSlides.mockResolvedValueOnce({ job_id: 'job-ollama', status: 'pending' });
+    renderSlidesGeneratePage();
+    await waitForModels();
+
+    fireEvent.change(screen.getByLabelText('KI-Anbieter'), { target: { value: 'ollama' } });
+    expect(screen.getByLabelText('Modell')).toHaveValue('qwen3:8b');
+    expect(screen.getByText(/Ollama muss während der Generierung laufen/)).toBeInTheDocument();
+
+    fillRequiredFields();
+    fireEvent.click(screen.getByRole('button', { name: 'Folien generieren' }));
+
+    await waitFor(() => expect(mockGenerateSlides).toHaveBeenCalledTimes(1));
+    expect(mockGenerateSlides).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'ollama', model: 'qwen3:8b' }),
+    );
+  });
+
+  it('sperrt die Generierung, wenn Ollama nicht läuft, und nennt den Grund', async () => {
+    mockGetGenerationModels.mockResolvedValue({ models: MODELS_OLLAMA_DOWN });
+    renderSlidesGeneratePage();
+    await waitForModels();
+
+    fireEvent.change(screen.getByLabelText('KI-Anbieter'), { target: { value: 'ollama' } });
+    fillRequiredFields();
+
+    expect(screen.getByLabelText('Modell')).toBeDisabled();
+    expect(screen.getAllByText(/Ollama ist nicht erreichbar/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: 'Folien generieren' })).toBeDisabled();
+    expect(mockGenerateSlides).not.toHaveBeenCalled();
+  });
+
+  it('prüft die Verfügbarkeit erneut und übernimmt ein wieder erreichbares Ollama', async () => {
+    mockGetGenerationModels
+      .mockResolvedValueOnce({ models: MODELS_OLLAMA_DOWN })
+      .mockResolvedValueOnce({ models: MODELS_ALL_AVAILABLE });
+    renderSlidesGeneratePage();
+    await waitForModels();
+
+    fireEvent.change(screen.getByLabelText('KI-Anbieter'), { target: { value: 'ollama' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Verfügbarkeit erneut prüfen' }));
+
+    await waitFor(() => expect(screen.getByLabelText('Modell')).toHaveValue('qwen3:8b'));
+    expect(screen.getByLabelText('KI-Anbieter')).toHaveValue('ollama');
+    expect(mockGetGenerationModels).toHaveBeenCalledTimes(2);
+  });
+
+  it('zeigt einen Fehler, wenn die Modelle nicht geladen werden können', async () => {
+    mockGetGenerationModels.mockRejectedValue(new Error('offline'));
+    renderSlidesGeneratePage();
+
+    expect(
+      await screen.findByText(/KI-Anbieter konnten nicht geladen werden/),
+    ).toBeInTheDocument();
+    fillRequiredFields();
+    expect(screen.getByRole('button', { name: 'Folien generieren' })).toBeDisabled();
+  });
+
+  it('zeigt die Meldung des Backends, wenn das Modell nicht freigegeben ist', async () => {
+    mockGetGenerationModels.mockResolvedValue({ models: MODELS_ALL_AVAILABLE });
+    mockGenerateSlides.mockRejectedValueOnce(
+      new ApiError('Dieses Modell ist auf diesem Server nicht freigegeben.', 422, 'API_ERROR'),
+    );
+    renderSlidesGeneratePage();
+    fillRequiredFields();
+    await waitForModels();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Folien generieren' }));
+
+    expect(
+      await screen.findByText('Dieses Modell ist auf diesem Server nicht freigegeben.'),
+    ).toBeInTheDocument();
   });
 });

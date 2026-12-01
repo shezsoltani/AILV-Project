@@ -25,6 +25,10 @@ export async function generateSlides(
     ...(request.contextText && { context_text: request.contextText }),
     ...(request.uploadContext && { upload_context: request.uploadContext }),
     ...(request.customPrompts && { custom_prompts: request.customPrompts }),
+    // Ohne explizite Auswahl bleibt OpenAI der Standard (wie beim Fragenformular).
+    provider: request.provider ?? 'openai',
+    // Ohne Modellangabe löst das Backend das Standardmodell auf.
+    ...(request.model ? { model: request.model } : {}),
   };
 
   // Das Backend startet die Generierung asynchron und gibt sofort job_id + status zurück.

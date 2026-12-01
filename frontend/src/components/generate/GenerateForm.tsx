@@ -2,7 +2,6 @@
 // Darstellung des Generierungsformulars. Logik: useGenerateForm.
 
 import React from 'react';
-import { Sparkles } from 'lucide-react';
 
 import {
   QUESTION_TYPE_OPTIONS,
@@ -10,9 +9,8 @@ import {
 } from '../../constants/formConstants';
 
 import type { UseGenerateFormReturn } from '../../hooks/questions/useGenerateForm';
-import type { GenerationProvider } from '../../services/generationModelsApi';
 
-import { ErrorBanner, PdfUpload } from '../shared';
+import { AiModelSelect, ErrorBanner, PdfUpload } from '../shared';
 
 const DIFFICULTY_FIELDS = [
   {
@@ -37,11 +35,6 @@ const DIFFICULTY_FIELDS = [
     errorKey: 'difficultyHard',
   },
 ] as const;
-
-const PROVIDER_LABELS: Record<GenerationProvider, string> = {
-  openai: 'OpenAI',
-  ollama: 'Ollama (lokal)',
-};
 
 interface GenerateFormProps {
   form: UseGenerateFormReturn;
@@ -81,34 +74,6 @@ export const GenerateForm: React.FC<GenerateFormProps> = ({
     setUploadContext,
   } = form;
 
-  // Anbieter ausschließlich aus der Backend-Antwort ableiten.
-  const providers = Array.from(
-      new Set(models.map((entry) => entry.provider)),
-  );
-
-  const selectedProvider = formValues.provider ?? '';
-
-  const selectedModels = models.filter(
-      (entry) => entry.provider === selectedProvider,
-  );
-
-  const availableSelectedModels = selectedModels.filter(
-      (entry) => entry.available,
-  );
-
-  const hasAvailableModel = models.some((entry) => entry.available);
-
-  const hasSelectedProvider = providers.some(
-      (provider) => provider === selectedProvider,
-  );
-
-  const hasSelectedModel = selectedModels.some(
-      (entry) => entry.model === formValues.model,
-  );
-
-  const selectionDisabled =
-      formIsLoading || modelsLoading || Boolean(modelsError);
-
   const submitDisabled =
       formIsLoading ||
       coursesLoading ||
@@ -119,173 +84,22 @@ export const GenerateForm: React.FC<GenerateFormProps> = ({
   // wenn dort ein Fehler steht oder kein KI-Modell verfügbar ist.
   const advancedNeedsAttention = Boolean(errors.contextText);
 
-  // Nur für die Anzeige: KI-Menü aufklappen und markieren, wenn dort etwas zu beachten ist.
-  const aiNeedsAttention = Boolean(
-      modelsError ||
-      selectionError ||
-      (!modelsLoading && !hasAvailableModel),
-  );
-
-  // Aktuelle Wahl für die Kopfzeile, damit man sie auch zugeklappt sieht.
-  const aiSummary = [
-    hasSelectedProvider ? PROVIDER_LABELS[selectedProvider as GenerationProvider] : '',
-    hasSelectedModel ? formValues.model : '',
-  ].filter(Boolean).join(' · ');
-
-  const handleProviderChange = (
-      event: React.ChangeEvent<HTMLSelectElement>,
-  ): void => {
-    const value = event.target.value;
-
-    if (value === 'openai' || value === 'ollama') {
-      setProvider(value);
-    }
-  };
-
   return (
       <div className="card">
         <form className="form form--generate" onSubmit={handleSubmit}>
           {/* KI-Auswahl: dezentes Menü ganz oben, zeigt die aktuelle Wahl und öffnet sich bei Problemen von selbst */}
-          <details className="form-advanced form-advanced--ai" open={aiNeedsAttention}>
-            <summary className="form-advanced-summary">
-              <Sparkles className="form-advanced-icon" aria-hidden="true" />
-              KI-Auswahl
-              {aiSummary && <span className="form-advanced-hint">{aiSummary}</span>}
-              {aiNeedsAttention && (
-                  <span className="form-advanced-warning">Bitte prüfen</span>
-              )}
-            </summary>
-            <div className="form-advanced-body">
-            {/* KI-Anbieter und Modell */}
-            <div className="form-row">
-              <p className="form-section-title">KI-Auswahl</p>
-
-              <p className="form-helper">
-                Wählen Sie den KI-Anbieter und ein vom Server freigegebenes
-                Modell aus.
-              </p>
-
-              {modelsLoading && (
-                  <p className="form-helper" role="status">
-                    KI-Anbieter und Modelle werden geladen …
-                  </p>
-              )}
-
-              <ErrorBanner message={modelsError} />
-
-              <div className="form-grid form-grid--2">
-              <div className="form-group">
-                <label className="form-label" htmlFor="provider">
-                  KI-Anbieter
-                </label>
-
-                <select
-                    id="provider"
-                    name="provider"
-                    className="form-input"
-                    value={hasSelectedProvider ? selectedProvider : ''}
-                    onChange={handleProviderChange}
-                    disabled={selectionDisabled || providers.length === 0}
-                    required
-                >
-                  <option value="" disabled>
-                    Anbieter auswählen
-                  </option>
-
-                  {providers.map((provider) => (
-                      <option key={provider} value={provider}>
-                        {PROVIDER_LABELS[provider]}
-                      </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label" htmlFor="model">
-                  Modell
-                </label>
-
-                <select
-                    id="model"
-                    name="model"
-                    className="form-input"
-                    value={hasSelectedModel ? formValues.model ?? '' : ''}
-                    onChange={(event) => setModel(event.target.value)}
-                    disabled={
-                        selectionDisabled ||
-                        availableSelectedModels.length === 0
-                    }
-                    required
-                >
-                  <option value="" disabled>
-                    {selectedModels.length > 0 &&
-                    availableSelectedModels.length === 0
-                        ? 'Kein verfügbares Modell'
-                        : 'Modell auswählen'}
-                  </option>
-
-                  {selectedModels.map((entry) => (
-                      <option
-                          key={`${entry.provider}:${entry.model}`}
-                          value={entry.model}
-                          disabled={!entry.available}
-                      >
-                        {entry.model}
-                        {!entry.available ? ' – nicht verfügbar' : ''}
-                      </option>
-                  ))}
-                </select>
-              </div>
-              </div>
-
-              {!modelsLoading &&
-                  !modelsError &&
-                  selectedModels
-                      .filter((entry) => !entry.available)
-                      .map((entry) => (
-                          <p
-                              key={`${entry.provider}:${entry.model}:reason`}
-                              className="form-helper"
-                          >
-                            {entry.model}:{' '}
-                            {entry.reason ?? 'Momentan nicht verfügbar.'}
-                          </p>
-                      ))}
-
-              {!modelsLoading && !modelsError && !hasAvailableModel && (
-                  <p className="form-error-message" role="status">
-                    Es ist momentan kein KI-Modell verfügbar. Prüfen Sie
-                    die Konfiguration beziehungsweise die Verbindung zum
-                    KI-Dienst.
-                  </p>
-              )}
-
-              {!modelsLoading &&
-                  !modelsError &&
-                  selectedProvider === 'ollama' &&
-                  availableSelectedModels.length > 0 && (
-                      <p className="form-helper">
-                        Die Generierung erfolgt über den lokalen
-                        Ollama-Dienst. Ollama muss während der Generierung
-                        laufen.
-                      </p>
-                  )}
-
-              <ErrorBanner message={selectionError} />
-
-              <button
-                  type="button"
-                  className="secondary-button form-inline-action"
-                  onClick={reloadModels}
-                  disabled={formIsLoading || modelsLoading}
-              >
-                {modelsLoading
-                    ? 'Verfügbarkeit wird geprüft …'
-                    : 'Verfügbarkeit erneut prüfen'}
-              </button>
-            </div>
-            </div>
-          </details>
+          <AiModelSelect
+              models={models}
+              modelsLoading={modelsLoading}
+              modelsError={modelsError}
+              selectionError={selectionError}
+              provider={formValues.provider ?? ''}
+              model={formValues.model ?? ''}
+              disabled={formIsLoading}
+              setProvider={setProvider}
+              setModel={setModel}
+              reloadModels={reloadModels}
+          />
 
           {/* Thema */}
           <div className="form-row">

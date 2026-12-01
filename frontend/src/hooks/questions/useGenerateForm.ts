@@ -24,11 +24,15 @@ import { sanitizeToDigitsOnly } from '../../utils/inputSanitizer';
 import { listCourses } from '../../services/coursesApi';
 import type { Course } from '../../types/courses';
 
-import {
-  getGenerationModels,
-  type GenerationModel,
-  type GenerationProvider,
+import type {
+  GenerationModel,
+  GenerationProvider,
 } from '../../services/generationModelsApi';
+import {
+  useGenerationModels,
+  type GenerationSelection,
+  type SelectionChangeSource,
+} from '../shared/useGenerationModels';
 
 interface UseGenerateFormProps {
   onSubmit?: (values: GenerateRequestFormValues) => void;
@@ -133,12 +137,6 @@ export const useGenerateForm = ({
   const [coursesError, setCoursesError] = useState<string | null>(null);
   const [coursesReload, setCoursesReload] = useState(0);
 
-  const [models, setModels] = useState<GenerationModel[]>([]);
-  const [modelsLoading, setModelsLoading] = useState(true);
-  const [modelsError, setModelsError] = useState<string | null>(null);
-  const [selectionError, setSelectionError] = useState<string | null>(null);
-  const [modelsReload, setModelsReload] = useState(0);
-
   // Nach der ersten Eingabe werden Änderungen laufend validiert.
   // Der State-Updater selbst bleibt frei von weiteren State-Änderungen.
   useEffect(() => {
@@ -169,96 +167,6 @@ export const useGenerateForm = ({
     return () => { cancelled = true; };
   }, [coursesReload]);
 
-  // Optionen ausschließlich vom Backend laden.
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadModels = async (): Promise<void> => {
-      setModelsLoading(true);
-      setModelsError(null);
-      setSelectionError(null);
-
-      try {
-        const response = await getGenerationModels();
-
-        if (cancelled) return;
-
-        const nextModels = response.models;
-
-        setModels(nextModels);
-
-        setFormValues((previous) => {
-          const currentProvider = previous.provider ?? 'openai';
-
-          const providerExists = nextModels.some(
-            (entry) => entry.provider === currentProvider,
-          );
-
-          // Einen vorhandenen Anbieter bei erneuter Prüfung beibehalten.
-          // Bei Ausfall nicht unbemerkt auf einen anderen Anbieter wechseln.
-          const provider = providerExists
-            ? currentProvider
-            : (
-                nextModels.find((entry) => entry.provider === 'openai') ??
-                nextModels[0]
-              )?.provider ?? 'openai';
-
-          const availableModels = nextModels.filter(
-            (entry) => entry.provider === provider && entry.available,
-          );
-
-          const currentModel = availableModels.find(
-            (entry) => entry.model === previous.model,
-          );
-
-          const model =
-            currentModel?.model ?? availableModels[0]?.model ?? '';
-
-          if (
-            previous.provider === provider &&
-            previous.model === model
-          ) {
-            return previous;
-          }
-
-          return {
-            ...previous,
-            provider,
-            model,
-          };
-        });
-      } catch {
-        if (cancelled) return;
-
-        setModels([]);
-        setModelsError(
-          'Die KI-Anbieter konnten nicht geladen werden. ' +
-            'Bitte die Verbindung prüfen und erneut versuchen.',
-        );
-      } finally {
-        if (!cancelled) {
-          setModelsLoading(false);
-        }
-      }
-    };
-
-    void loadModels();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [modelsReload]);
-
-  const selectionValid =
-    !modelsLoading &&
-    modelsError === null &&
-    models.some(
-      (entry) =>
-        entry.provider === formValues.provider &&
-        entry.model === formValues.model &&
-        entry.available,
-    );
-
   const updateFormValues = (
     updater: (
       previous: GenerateRequestFormValues,
@@ -268,6 +176,42 @@ export const useGenerateForm = ({
     setShowSuccessMessage(false);
     setFormValues(updater);
   };
+
+  // KI-Auswahl (gemeinsam mit dem Folienformular, SCRUM-71).
+  const handleSelectionChange = (
+    next: GenerationSelection,
+    source: SelectionChangeSource,
+  ): void => {
+    const apply = (previous: GenerateRequestFormValues): GenerateRequestFormValues =>
+      previous.provider === next.provider && previous.model === next.model
+        ? previous
+        : { ...previous, provider: next.provider, model: next.model };
+
+    if (source === 'user') {
+      updateFormValues(apply);
+    } else {
+      setFormValues(apply);
+    }
+  };
+
+  const generationModels = useGenerationModels({
+    selection: {
+      provider: formValues.provider ?? 'openai',
+      model: formValues.model ?? '',
+    },
+    onSelectionChange: handleSelectionChange,
+    isLocked: isLoading,
+  });
+
+  const {
+    models,
+    modelsLoading,
+    modelsError,
+    selectionError,
+    selectionValid,
+    setProvider,
+    setModel,
+  } = generationModels;
 
   const reloadCourses = (): void => {
     if (isLoading || coursesLoading) return;
@@ -293,92 +237,8 @@ export const useGenerateForm = ({
 
   const reloadModels = (): void => {
     if (isLoading || modelsLoading) return;
-
-    // Sofort sperren, bevor der neue Lade-Effekt ausgeführt wird.
-    setModelsLoading(true);
-    setModelsError(null);
-    setSelectionError(null);
     setShowSuccessMessage(false);
-    setModelsReload((previous) => previous + 1);
-  };
-
-  const setProvider = (provider: GenerationProvider): void => {
-    if (isLoading || modelsLoading || modelsError) return;
-
-    const providerExists = models.some(
-      (entry) => entry.provider === provider,
-    );
-
-    if (!providerExists) {
-      setSelectionError(
-        'Dieser KI-Anbieter wird vom Server nicht angeboten.',
-      );
-      return;
-    }
-
-    const firstAvailable = models.find(
-      (entry) => entry.provider === provider && entry.available,
-    );
-
-    const unavailableReason = models.find(
-      (entry) => entry.provider === provider && entry.reason,
-    )?.reason;
-
-    setSelectionError(
-      firstAvailable
-        ? null
-        : unavailableReason ??
-            'Für diesen Anbieter ist momentan kein Modell verfügbar.',
-    );
-
-    updateFormValues((previous) => {
-      const currentModel = models.find(
-        (entry) =>
-          entry.provider === provider &&
-          entry.model === previous.model &&
-          entry.available,
-      );
-
-      return {
-        ...previous,
-        provider,
-        model:
-          previous.provider === provider && currentModel
-            ? currentModel.model
-            : firstAvailable?.model ?? '',
-      };
-    });
-  };
-
-  const setModel = (model: string): void => {
-    if (isLoading || modelsLoading || modelsError) return;
-
-    const selectedModel = models.find(
-      (entry) =>
-        entry.provider === formValues.provider &&
-        entry.model === model,
-    );
-
-    if (!selectedModel?.available) {
-      setSelectionError(
-        selectedModel?.reason ??
-          'Dieses Modell ist nicht verfügbar oder nicht freigegeben.',
-      );
-
-      updateFormValues((previous) => ({
-        ...previous,
-        model: '',
-      }));
-
-      return;
-    }
-
-    setSelectionError(null);
-
-    updateFormValues((previous) => ({
-      ...previous,
-      model: selectedModel.model,
-    }));
+    generationModels.reloadModels();
   };
 
   const handleNumericField = (
@@ -556,26 +416,9 @@ export const useGenerateForm = ({
     const validationErrors = validate(formValues);
     setErrors(validationErrors);
 
-    if (!selectionValid) {
-      const unavailableReason = models.find(
-        (entry) =>
-          entry.provider === formValues.provider &&
-          (!formValues.model || entry.model === formValues.model) &&
-          !entry.available &&
-          entry.reason,
-      )?.reason;
-
-      setSelectionError(
-        modelsLoading
-          ? 'Die KI-Anbieter werden noch geladen.'
-          : modelsError ??
-              unavailableReason ??
-              'Bitte einen verfügbaren KI-Anbieter und ein Modell auswählen.',
-      );
+    if (!generationModels.checkSelectionBeforeSubmit()) {
       return;
     }
-
-    setSelectionError(null);
 
     if (Object.keys(validationErrors).length > 0) {
       return;

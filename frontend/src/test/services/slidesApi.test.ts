@@ -39,9 +39,26 @@ describe('slidesApi', () => {
           topic: 'Neuronale Netze',
           language: 'de',
           slide_count: 5,
+          provider: 'openai',
         }),
       }),
     );
+  });
+
+  it('generateSlides sendet gewählten Anbieter und Modell mit (SCRUM-71)', async () => {
+    mockJsonResponse({ job_id: 'slides-job-2', status: 'pending' });
+
+    await generateSlides({
+      topic: 'Neuronale Netze',
+      slideCount: 5,
+      language: 'de',
+      provider: 'ollama',
+      model: 'qwen3:8b',
+    });
+
+    const body = JSON.parse((fetch as any).mock.calls[0][1].body);
+    expect(body.provider).toBe('ollama');
+    expect(body.model).toBe('qwen3:8b');
   });
 
   it('listDecks lädt archivierte Foliendecks', async () => {

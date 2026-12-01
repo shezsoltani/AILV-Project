@@ -14,7 +14,16 @@ import {
 import { useFormWithTouchedValidation } from '../shared/useFormWithTouchedValidation';
 import { generateSlides, finalizeSlides } from '../../services/slidesApi';
 import { cancelJob } from '../../services/jobsApi';
-import { getUserFriendlyMessage } from '../../error-handling/errorMappers';
+import {
+  getGenerationErrorMessage,
+  getUserFriendlyMessage,
+} from '../../error-handling/errorMappers';
+import type { GenerationProvider } from '../../services/generationModelsApi';
+import {
+  useGenerationModels,
+  type GenerationSelection,
+  type UseGenerationModelsReturn,
+} from '../shared/useGenerationModels';
 import { sanitizeToDigitsOnly } from '../../utils/inputSanitizer';
 import { useJobContext } from '../../context/JobContext';
 
@@ -24,6 +33,9 @@ export interface SlidesFormValues {
   language: Language;
   contextText: string;
   uploadContext: string;
+  // KI-Auswahl (SCRUM-71), gleiche Regeln wie im Fragenformular.
+  provider: GenerationProvider;
+  model: string;
 }
 
 const INITIAL_VALUES: SlidesFormValues = {
@@ -32,6 +44,8 @@ const INITIAL_VALUES: SlidesFormValues = {
   language: 'de',
   contextText: '',
   uploadContext: '',
+  provider: 'openai',
+  model: '',
 };
 
 // Wandelt den internen Formular-State in das vom Validator/API erwartete Format.
@@ -47,6 +61,8 @@ const toApiRequest = (
     ...(trimmedContext ? { contextText: trimmedContext } : {}),
     ...(values.uploadContext ? { uploadContext: values.uploadContext } : {}),
     ...(customPrompts ? { customPrompts } : {}),
+    provider: values.provider,
+    ...(values.model ? { model: values.model } : {}),
   };
 };
 
@@ -62,6 +78,8 @@ interface UseSlidesGenerateFormProps {
 
 export interface UseSlidesGenerateFormReturn {
   formValues: SlidesFormValues;
+  // KI-Auswahl: Modelle, Ladezustand, Fehler und Setter (gemeinsamer Hook).
+  generationModels: UseGenerationModelsReturn;
   errors: SlidesValidationErrors;
   submitError: string | null;
   isSubmitting: boolean;
@@ -113,7 +131,8 @@ export function useSlidesGenerateForm(
       setPersistentJobId(result.job_id);
       setIsSaved(false);
     } catch (error) {
-      setSubmitError(getUserFriendlyMessage(error));
+      // z. B. HTTP 422 „Dieses Modell ist auf diesem Server nicht freigegeben.“
+      setSubmitError(getGenerationErrorMessage(error));
     } finally {
       setIsLoading(false);
     }
@@ -124,6 +143,25 @@ export function useSlidesGenerateForm(
     validateFormValues,
     submitValues,
   );
+
+  // KI-Auswahl liegt in den Formularwerten und wird beim Generieren mitgesendet.
+  const generationModels = useGenerationModels({
+    selection: { provider: base.formValues.provider, model: base.formValues.model },
+    onSelectionChange: (next: GenerationSelection) => {
+      base.setFieldValue('provider', next.provider);
+      base.setFieldValue('model', next.model);
+    },
+    isLocked: base.isLoading,
+  });
+
+  // Ohne gültige KI-Auswahl nicht absenden; die Meldung erscheint im KI-Menü.
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>): Promise<void> => {
+    if (!generationModels.checkSelectionBeforeSubmit()) {
+      event.preventDefault();
+      return;
+    }
+    await base.handleSubmit(event);
+  };
 
   // slideCount: auf reine Ziffern beschränken, bevor der State aktualisiert wird.
   const handleInputChange = (
@@ -215,6 +253,7 @@ export function useSlidesGenerateForm(
 
   return {
     formValues: base.formValues,
+    generationModels,
     errors: base.errors,
     submitError: base.submitError,
     isSubmitting: base.isLoading,
@@ -226,7 +265,7 @@ export function useSlidesGenerateForm(
     hasValidationErrors: Object.keys(base.errors).length > 0,
     handleInputChange,
     handleBlur: base.handleBlur,
-    handleSubmit: base.handleSubmit,
+    handleSubmit,
     setUploadContext,
     regenerate,
     saveSlides,
