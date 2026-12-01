@@ -78,6 +78,8 @@ def update_archive_questions(
             q.answer = update_dict["answer"]
         if "rationale" in update_dict:
             q.rationale = update_dict["rationale"]
+        if "fact_check" in update_dict:
+            q.fact_check = update_dict["fact_check"]
 
 def get_generation_request_by_id(db: Session, request_id: UUID) -> GenerationRequest | None:
     return (

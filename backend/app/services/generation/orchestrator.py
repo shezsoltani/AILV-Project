@@ -121,6 +121,7 @@ async def generate_questions(
             correct_indices=q.correct_indices,
             answer=q.answer,
             rationale=q.rationale,
+            fact_check=getattr(q, "fact_check", None),
         )
         for q in stored_questions
     ]

@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from typing import List, Optional
 from datetime import datetime
 
-from .generate_models import GeneratedQuestion
+from .generate_models import FactCheckResult, GeneratedQuestion
 
 
 # Einzelnes Archiv-Thema mit Metadaten

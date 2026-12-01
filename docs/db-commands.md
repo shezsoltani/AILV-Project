@@ -166,6 +166,7 @@ WHERE t.used = FALSE AND t.expires_at > NOW();
 | Nr. | Datei | Inhalt |
 |---|---|---|
 | 001 | `001_add_courses.up.sql` / `.down.sql` | Tabellen `courses` und `question_courses` (Lehrveranstaltungen, SCRUM-7) |
+| 002 | `002_add_fact_check.up.sql` / `.down.sql` | Spalte `fact_check JSONB` in `generated_questions` und `questions` (Fact-Checking, SCRUM-63) |
 
 ### Ablauf (UP)
 

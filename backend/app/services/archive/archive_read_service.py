@@ -154,6 +154,7 @@ def get_questions_for_request(
                 answer=q.answer,
                 rationale=q.rationale,
                 course_ids=courses_map.get(q.id, []),
+                fact_check=getattr(q, "fact_check", None),
             )
             for q in questions
         ]

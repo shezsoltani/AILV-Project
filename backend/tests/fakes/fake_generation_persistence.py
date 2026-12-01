@@ -31,6 +31,7 @@ class FakeGeneratedQuestion:
     correct_indices: Optional[list] = None
     answer: Optional[str] = None
     rationale: Optional[str] = None
+    fact_check: Optional[dict] = None
 
 
 @dataclass
@@ -108,6 +109,7 @@ class FakeQuestionGenerationPersistence:
                 correct_indices=q.get("correct_indices"),
                 answer=q.get("answer"),
                 rationale=q.get("rationale"),
+                fact_check=q.get("fact_check"),
             )
             for q in questions
         ]
