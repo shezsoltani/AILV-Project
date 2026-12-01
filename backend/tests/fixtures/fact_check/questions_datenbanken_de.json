@@ -1,16 +1,23 @@
 [
   {
-    "id": 1,
-    "stem": "Welche Sprache ist die standardisierte Abfragesprache für relationale Datenbanken?",
+    "id": "fea68270-5333-58da-91f6-de03577d35b4",
     "type": "SCQ",
-    "choices": ["SQL", "HTML", "Python", "XML"],
+    "difficulty": "easy",
+    "stem": "Welche Sprache ist die standardisierte Abfragesprache für relationale Datenbanken?",
+    "choices": [
+      "SQL",
+      "HTML",
+      "Python",
+      "XML"
+    ],
     "correct_index": 0,
     "rationale": "SQL ist die standardisierte Abfragesprache für relationale Datenbanken."
   },
   {
-    "id": 2,
-    "stem": "Was verlangt die erste Normalform (1NF)?",
+    "id": "495a9656-8639-5a96-b47a-06ceb13d9d1b",
     "type": "SCQ",
+    "difficulty": "easy",
+    "stem": "Was verlangt die erste Normalform (1NF)?",
     "choices": [
       "Dass alle Attributwerte atomar sind",
       "Dass keine Fremdschlüssel existieren",
@@ -21,32 +28,44 @@
     "rationale": "Die 1NF verlangt atomare Attributwerte ohne Wiederholungsgruppen."
   },
   {
-    "id": 3,
-    "stem": "Ein Primärschlüssel darf NULL-Werte enthalten.",
+    "id": "ac6324e8-4e5a-5711-bfaa-77a7c38f72bc",
     "type": "TRUE_FALSE",
-    "choices": ["Wahr", "Falsch"],
+    "difficulty": "easy",
+    "stem": "Ein Primärschlüssel darf NULL-Werte enthalten.",
+    "choices": [
+      "Wahr",
+      "Falsch"
+    ],
     "correct_index": 1,
     "rationale": "Primärschlüsselwerte dürfen nicht NULL sein."
   },
   {
-    "id": 4,
-    "stem": "Wofür steht die Abkürzung ACID im Datenbankkontext?",
+    "id": "4e82a0ba-81de-53a0-9910-f14b1a2a8798",
     "type": "SHORT_ANSWER",
+    "difficulty": "medium",
+    "stem": "Wofür steht die Abkürzung ACID im Datenbankkontext?",
     "answer": "Atomarität, Konsistenz, Isolation, Dauerhaftigkeit",
     "rationale": "ACID beschreibt die vier Eigenschaften zuverlässiger Transaktionsverarbeitung."
   },
   {
-    "id": 5,
-    "stem": "Welche Datenstruktur wird am häufigsten zur Implementierung eines Index verwendet?",
+    "id": "0624fa6a-d283-5f0c-a5b4-f1d570fcce11",
     "type": "SCQ",
-    "choices": ["B-Baum", "Hashtabelle", "Verkettete Liste", "Array"],
+    "difficulty": "easy",
+    "stem": "Welche Datenstruktur wird am häufigsten zur Implementierung eines Index verwendet?",
+    "choices": [
+      "B-Baum",
+      "Hashtabelle",
+      "Verkettete Liste",
+      "Array"
+    ],
     "correct_index": 0,
     "rationale": "Die häufigste Implementierung eines Index ist der B-Baum."
   },
   {
-    "id": 6,
-    "stem": "Wie viele Tabellen kann eine relationale Datenbank maximal enthalten?",
+    "id": "898bb226-2a76-5397-bc30-7db41b51a5b5",
     "type": "SHORT_ANSWER",
+    "difficulty": "medium",
+    "stem": "Wie viele Tabellen kann eine relationale Datenbank maximal enthalten?",
     "answer": "Es gibt keine feste Obergrenze laut dem Text.",
     "rationale": "Der Text macht keine Aussage über eine maximale Tabellenanzahl."
   }

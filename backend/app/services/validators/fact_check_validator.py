@@ -1,3 +1,4 @@
+import difflib
 import re
 from typing import Iterable
 
@@ -5,6 +6,9 @@ from ...core.exceptions import FactCheckValidationError
 
 ALLOWED_STATUS = ("supported", "partially_supported", "not_supported")
 MIN_QUOTE_LENGTH = 15
+_TRAILING_PUNCTUATION = " .,;:!?"
+SIMILAR_SENTENCE_CUTOFF = 0.6
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
 
 # Verschiedene Anführungszeichen und Striche werden vor dem Vergleich vereinheitlicht.
 _QUOTE_TRANSLATION = str.maketrans(
@@ -37,6 +41,30 @@ def _build_context(context) -> str:
         parts = [c for c in context if isinstance(c, str) and c.strip()]
         return normalize_text(" ".join(parts))
     return ""
+
+
+def _most_similar_sentence(quote: str, context) -> str | None:
+    """Sucht den Satz der Unterlagen, der dem (falschen) Zitat am ähnlichsten ist.
+
+    Wird nur als Hinweis in die Fehlermeldung geschrieben, damit das Modell beim
+    nächsten Versuch den richtigen Wortlaut findet. Das Ergebnis selbst ändert
+    das Backend nicht.
+    """
+    if isinstance(context, str):
+        text = context
+    elif isinstance(context, Iterable):
+        text = "\n".join(c for c in context if isinstance(c, str))
+    else:
+        return None
+    sentences = [re.sub(r"\s+", " ", s).strip() for s in _SENTENCE_SPLIT.split(text)]
+    sentences = [s for s in sentences if len(s) >= MIN_QUOTE_LENGTH]
+    if not sentences:
+        return None
+    by_normalized = {normalize_text(s): s for s in sentences}
+    match = difflib.get_close_matches(
+        normalize_text(quote), list(by_normalized), n=1, cutoff=SIMILAR_SENTENCE_CUTOFF
+    )
+    return by_normalized[match[0]] if match else None
 
 
 def validate_fact_check(results, questions, context):
@@ -141,10 +169,17 @@ def validate_fact_check(results, questions, context):
                     "Ohne Unterlagen darf kein Zitat angegeben werden."
                 )
 
-            if normalized_quote not in normalized_context:
-                raise FactCheckValidationError(
-                    f"Das Zitat bei Frage {qid} kommt in den Unterlagen nicht wörtlich vor. "
-                    "Bitte nur Sätze oder Satzteile verwenden, die genau so in den Unterlagen stehen."
+            # Ein Satzzeichen am Ende zählt nicht: Kleine Modelle beenden einen
+            # zitierten Satzteil oft mit einem Punkt, der im Text nicht an dieser Stelle steht.
+            if normalized_quote.rstrip(_TRAILING_PUNCTUATION) not in normalized_context:
+                message = (
+                    f'Das Zitat "{quote.strip()}" bei Frage {qid} kommt in den Unterlagen nicht '
+                    "wörtlich vor. Bitte den Satz Zeichen für Zeichen aus den Unterlagen kopieren "
+                    "oder den Status 'not_supported' mit leerer 'evidence' verwenden."
                 )
+                similar = _most_similar_sentence(quote, context)
+                if similar:
+                    message += f' Ähnlichster Satz in den Unterlagen: "{similar}"'
+                raise FactCheckValidationError(message)
 
     return results

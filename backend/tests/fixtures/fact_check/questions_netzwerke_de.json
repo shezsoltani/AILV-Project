@@ -1,47 +1,74 @@
 [
   {
-    "id": 1,
-    "stem": "Wie viele Schichten hat das OSI-Referenzmodell?",
+    "id": "ac87cfbd-1943-5817-8010-a815c4f97838",
     "type": "SCQ",
-    "choices": ["Vier", "Fünf", "Sieben", "Zehn"],
+    "difficulty": "easy",
+    "stem": "Wie viele Schichten hat das OSI-Referenzmodell?",
+    "choices": [
+      "Vier",
+      "Fünf",
+      "Sieben",
+      "Zehn"
+    ],
     "correct_index": 2,
     "rationale": "Das OSI-Modell beschreibt die Kommunikation anhand von sieben Schichten."
   },
   {
-    "id": 2,
-    "stem": "TCP verwendet einen Drei-Wege-Handshake zum Verbindungsaufbau.",
+    "id": "0d54f45a-936e-5584-86e8-66479c21728e",
     "type": "TRUE_FALSE",
-    "choices": ["Wahr", "Falsch"],
+    "difficulty": "easy",
+    "stem": "TCP verwendet einen Drei-Wege-Handshake zum Verbindungsaufbau.",
+    "choices": [
+      "Wahr",
+      "Falsch"
+    ],
     "correct_index": 0,
     "rationale": "TCP verwendet SYN, SYN-ACK und ACK zum Verbindungsaufbau."
   },
   {
-    "id": 3,
-    "stem": "Was ist die Aufgabe des Domain Name System (DNS)?",
+    "id": "c357af73-61a0-5cdf-b4be-9e098dcba206",
     "type": "SHORT_ANSWER",
+    "difficulty": "medium",
+    "stem": "Was ist die Aufgabe des Domain Name System (DNS)?",
     "answer": "DNS übersetzt menschenlesbare Domainnamen in IP-Adressen.",
     "rationale": "Das DNS dient der Namensauflösung."
   },
   {
-    "id": 4,
-    "stem": "Welche der folgenden Protokolle werden beim dynamischen Routing eingesetzt?",
+    "id": "824f4786-8c56-50de-bcb0-fd12a4cfeec7",
     "type": "MCQ",
-    "choices": ["OSPF", "BGP", "FTP", "SMTP"],
-    "correct_indices": [0, 1],
+    "difficulty": "medium",
+    "stem": "Welche der folgenden Protokolle werden beim dynamischen Routing eingesetzt?",
+    "choices": [
+      "OSPF",
+      "BGP",
+      "FTP",
+      "SMTP"
+    ],
+    "correct_indices": [
+      0,
+      1
+    ],
     "rationale": "OSPF und BGP sind dynamische Routing-Protokolle."
   },
   {
-    "id": 5,
-    "stem": "Wie groß ist der Adressraum von IPv4?",
+    "id": "604ca5a5-f93e-53ba-b761-dbcc8e247a91",
     "type": "SCQ",
-    "choices": ["16 Bit", "32 Bit", "64 Bit", "128 Bit"],
+    "difficulty": "easy",
+    "stem": "Wie groß ist der Adressraum von IPv4?",
+    "choices": [
+      "16 Bit",
+      "32 Bit",
+      "64 Bit",
+      "128 Bit"
+    ],
     "correct_index": 1,
     "rationale": "IPv4 verwendet 32-Bit-Adressen."
   },
   {
-    "id": 6,
-    "stem": "Welche maximale Übertragungsrate erreicht ein Cat-6-Kabel?",
+    "id": "5a3445ad-00c3-54c9-add1-bd635d59e25d",
     "type": "SHORT_ANSWER",
+    "difficulty": "medium",
+    "stem": "Welche maximale Übertragungsrate erreicht ein Cat-6-Kabel?",
     "answer": "10 Gbit/s",
     "rationale": "Diese Information ist im Text nicht enthalten."
   }

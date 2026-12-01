@@ -195,7 +195,8 @@ Wird eine bereits geprüfte Frage nachträglich von Hand durch die Lehrkraft bea
    - Geprüft wird ausschließlich gegen diesen trunkierten Textabschnitt.
 2. **Backend-Validierung der Zitate:**
    - Ein Zitat gilt nur dann als gültig, wenn es nach String-Normalisierung (Entfernen redundanter Whitespaces, Trimmen) als exakter Teilstring im normalisierten Kontext enthalten ist.
-   - Kann ein vom Modell geliefertes Zitat nicht im Kontext gefunden werden, lehnt der Backend-Validator das Fact-Checking-Ergebnis ab.
+   - Ein Satzzeichen am Ende des Zitats (z. B. ein Punkt nach einem Satzteil) zählt nicht mit. Kleine Modelle beenden zitierte Satzteile oft mit einem Punkt, der im Text an dieser Stelle nicht steht.
+   - Kann ein vom Modell geliefertes Zitat nicht im Kontext gefunden werden, lehnt der Backend-Validator das Fact-Checking-Ergebnis ab. Die Fehlermeldung nennt das falsche Zitat und, falls vorhanden, den ähnlichsten Satz aus den Unterlagen. Diese Meldung bekommt das Modell beim nächsten Versuch als `previous_error`. Das Ergebnis selbst korrigiert das Backend nicht.
 3. **Status-Konsistenz:**
    - `status == "supported"` erfordert mindestens 1 gültiges Zitat in `evidence`.
    - `status == "partially_supported"` erfordert mindestens 1 gültiges Zitat in `evidence`.
@@ -206,7 +207,9 @@ Wird eine bereits geprüfte Frage nachträglich von Hand durch die Lehrkraft bea
 
 ## 8. Aufbau des Fact-Check-Prompts (SCRUM-14)
 
-Die Prompt-Vorlage `FACT_CHECK` liegt in `db-init/02_questions_templates.sql` (jeweils eine Variante für Deutsch und Englisch) und wird als Migration in `db-migrations/003_fact_check_templates.up.sql` eingespielt.
+Die Prompt-Vorlage `FACT_CHECK` liegt in `db-init/02_questions_templates.sql` (für neue Installationen, Deutsch und Englisch) und in `db-migrations/003_fact_check_templates.up.sql` (für bestehende Datenbanken). Der Text ist in beiden Dateien gleich. Die Migration ersetzt eine schon vorhandene FACT_CHECK-Vorlage, damit lokale Datenbanken mit einer früheren Fassung den neuen Text bekommen. Deployment und Migration auf der FH-Umgebung übernimmt InnoLab 3 am Semesterende.
+
+Im Prompt-Editor der Website ist die Vorlage noch nicht bearbeitbar (nicht Teil von Sprint 3).
 
 ### Platzhalter
 
@@ -217,34 +220,60 @@ Die Prompt-Vorlage `FACT_CHECK` liegt in `db-init/02_questions_templates.sql` (j
 | `{{upload_context}}` | Inhalt eines hochgeladenen Dokuments (z. B. PDF-Text) | Nein |
 | `{{previous_error}}` / `{{attempt}}` | Feedback-Block bei erneutem Versuch nach Validierungsfehler | Automatisch |
 
+### Aufbau
+
+1. Kurze Aufgabe: richtige Antwort jeder Frage in den Unterlagen suchen und wörtlich belegen.
+2. Die Fragen als JSON.
+3. Die Unterlagen, klar markiert mit `=== UNTERLAGEN (BEGINN) ===` und `=== UNTERLAGEN (ENDE) ===`. Sie stehen bewusst **nach** den Fragen, also näher an den Anweisungen.
+4. Vorgehen in vier Schritten: richtige Antwort bestimmen (je Fragetyp, siehe Abschnitt 3), Satz in den Unterlagen suchen, ganzen Satz kopieren, Status wählen.
+5. Regeln für Zitate, mit einem Beispiel für ein richtiges und ein falsches Zitat.
+6. Antwortformat (nur JSON-Liste mit `id`, `status`, `evidence`, `note`).
+7. Feedback-Block bei Wiederholung: Fehlermeldung des Validators und Aufforderung, den genannten ähnlichsten Satz zu verwenden oder `not_supported` zu setzen.
+
 ### Regeln im Prompt
 
-Der Prompt weist das Modell an:
-
-1. **Nur Unterlagen verwenden** – kein eigenes Wissen einsetzen.
-2. **Zitate wörtlich kopieren** – nicht umformulieren, kurz halten (ein bis zwei Sätze).
-3. **Genau ein Ergebnis pro Frage** – mit derselben `id` wie die Eingabefrage.
-4. **Fragen nicht verändern** – es wird nur geprüft, nicht bearbeitet.
-5. **Nur JSON ausgeben** – keine zusätzliche Erklärung außerhalb der Liste.
+1. **Nur Unterlagen verwenden** – kein eigenes Wissen.
+2. **Ganze Sätze Zeichen für Zeichen kopieren** – nichts ändern, nichts ergänzen, nicht zwei Sätze zusammenfügen, einen Satz nicht vorzeitig mit Punkt beenden.
+3. **Nicht aus den Fragen zitieren** (`stem`, `choices`, `answer`, `rationale`).
+4. **„Der Text erwähnt nicht …“ ist kein Zitat** – gehört in `note`, Status `not_supported`.
+5. **Genau ein Ergebnis pro Frage** mit derselben `id`; Fragen nicht verändern.
+6. **Nur JSON ausgeben.**
 
 ### Ausgabeformat
 
 ```json
 [
   {
-    "id": 1,
+    "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
     "status": "supported|partially_supported|not_supported",
     "evidence": ["wörtliches Zitat aus den Unterlagen"],
-    "note": "Erklärung"
+    "note": "kurze Begründung in einem Satz"
   }
 ]
 ```
 
-Die Validierung erfolgt durch `backend/app/services/validators/fact_check_validator.py`, der u. a. prüft, ob Zitate wörtlich im Kontext vorkommen (nach Normalisierung).
+Die Validierung erfolgt durch `backend/app/services/validators/fact_check_validator.py` (siehe Abschnitt 7).
+
+### Erkenntnisse beim Ausprobieren (01.12.2026)
+
+Getestet mit Ollama `qwen3:8b` (Einstellungen wie im Backend: `think: false`, Temperatur 0,7) auf allen drei Unterlagen aus SCRUM-66, Unterlage als `upload_context`, bis zu 3 Versuche wie im Backend, Prüfung mit dem echten Validator. OpenAI wurde nicht getestet (kein Key vorhanden).
+
+| Fassung | Gültiges Ergebnis nach ≤ 3 Versuchen | Davon schon im 1. Versuch | Status wie erwartet (bei gültigen Läufen) |
+|---|---|---|---|
+| Erste Fassung (30.11.) | 0 von 9 Läufen | 0 | – |
+| Überarbeitete Fassung + Validator-Hinweis | 8 von 9 Läufen | 3 | 14 von 18 Fragen pro Durchgang |
+
+Was dem Modell schwerfiel und wie der Prompt darauf reagiert:
+
+- **Satz gekürzt und mit Punkt beendet** („IPv4 verwendet 32-Bit-Adressen.“, im Text geht der Satz weiter). → Prompt verlangt den ganzen Satz; der Validator ignoriert zusätzlich einen Punkt am Ende.
+- **Aus der `rationale` der Frage zitiert** statt aus den Unterlagen. → Eigene Regel im Prompt; Unterlagen klar markiert und nach den Fragen.
+- **Begriffe aus der Frage übernommen** („OSI-Referenzmodell“ statt „Open Systems Interconnection (OSI) Modell“). Das Modell wiederholte denselben Fehler bei jedem Versuch. → Der Validator nennt jetzt den ähnlichsten Satz aus den Unterlagen; damit klappte meist der 2. Versuch.
+- **Erfundenes „Zitat“** wie „The text does not mention …“ bei `supported`. → Eigene Regel im Prompt; seitdem nicht mehr aufgetreten.
+- **`partially_supported` wird selten erkannt.** Das Modell wählt meist `supported` oder `not_supported`. Das ist kein Formatfehler, sondern eine Schwäche des kleinen Modells; die Messung über alle Fälle macht SCRUM-65.
 
 ### Testdaten
 
-Testunterlagen, Beispielfragen und erwartete Ergebnisse liegen in `backend/tests/fixtures/fact_check/` (erstellt in SCRUM-66). Damit lässt sich der gerenderte Prompt manuell oder automatisiert gegen das erwartete Ergebnis prüfen.
+Testunterlagen, Beispielfragen und erwartete Ergebnisse liegen in `backend/tests/fixtures/fact_check/` (SCRUM-66, Aufbau siehe `README.md` dort). Der Test `backend/tests/unit/validators/test_fact_check_fixtures.py` prüft, dass alle erwarteten Zitate wörtlich in der `.txt` und im PDF-Text vorkommen.
 
 ---
 

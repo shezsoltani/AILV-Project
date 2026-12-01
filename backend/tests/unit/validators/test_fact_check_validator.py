@@ -79,6 +79,21 @@ def test_quote_with_different_line_break_and_case_is_found():
     validate_fact_check(results, QUESTIONS, _context())
 
 
+def test_rejected_quote_is_named_in_error():
+    results = _valid_results()
+    results[0]["evidence"] = ["Die Photosynthese findet im Zellkern der Pflanze statt."]
+    with pytest.raises(FactCheckValidationError, match='"Die Photosynthese findet im Zellkern'):
+        validate_fact_check(results, QUESTIONS, _context())
+
+
+def test_sentence_part_with_added_period_is_found():
+    # Im Text geht der Satz weiter; das Modell hat nach "statt" einen Punkt gesetzt.
+    context = "Die Photosynthese findet in den Chloroplasten statt und braucht Licht."
+    results = [{"id": 1, "status": "supported",
+                "evidence": ["Die Photosynthese findet in den Chloroplasten statt."], "note": "x"}]
+    validate_fact_check(results, [{"id": 1}], context)
+
+
 def test_quote_with_different_quotation_marks_is_found():
     context = 'Der Lehrer sagte: „Pflanzen brauchen Licht zum Wachsen“ und ging.'
     results = [{"id": 1, "status": "supported",

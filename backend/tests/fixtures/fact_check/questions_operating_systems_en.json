@@ -1,47 +1,75 @@
 [
   {
-    "id": 1,
-    "stem": "What is a process in the context of operating systems?",
+    "id": "d866884c-0ace-565a-9a09-2e9259075537",
     "type": "SHORT_ANSWER",
+    "difficulty": "medium",
+    "stem": "What is a process in the context of operating systems?",
     "answer": "A process is an instance of a program in execution.",
     "rationale": "The text defines a process as an instance of a program in execution."
   },
   {
-    "id": 2,
-    "stem": "Which scheduling algorithm assigns each process a fixed time quantum?",
+    "id": "b6f2b10d-2c7d-5969-942f-c09b8e07b8e1",
     "type": "SCQ",
-    "choices": ["First-Come-First-Served", "Shortest Job First", "Round Robin", "Priority Scheduling"],
+    "difficulty": "easy",
+    "stem": "Which scheduling algorithm assigns each process a fixed time quantum?",
+    "choices": [
+      "First-Come-First-Served",
+      "Shortest Job First",
+      "Round Robin",
+      "Priority Scheduling"
+    ],
     "correct_index": 2,
     "rationale": "Round Robin assigns each process a fixed time quantum."
   },
   {
-    "id": 3,
-    "stem": "Virtual memory allows processes to use more memory than is physically available.",
+    "id": "0885eb91-9ddb-52a2-848f-c57f3d406d6c",
     "type": "TRUE_FALSE",
-    "choices": ["True", "False"],
+    "difficulty": "easy",
+    "stem": "Virtual memory allows processes to use more memory than is physically available.",
+    "choices": [
+      "True",
+      "False"
+    ],
     "correct_index": 0,
     "rationale": "The text states this explicitly."
   },
   {
-    "id": 4,
-    "stem": "Which of the following are necessary conditions for a deadlock?",
+    "id": "e0fe5c35-f4fa-5054-b970-f93dc96c8e00",
     "type": "MCQ",
-    "choices": ["Mutual exclusion", "Hold and wait", "Starvation", "Circular wait"],
-    "correct_indices": [0, 1, 3],
+    "difficulty": "medium",
+    "stem": "Which of the following are necessary conditions for a deadlock?",
+    "choices": [
+      "Mutual exclusion",
+      "Hold and wait",
+      "Starvation",
+      "Circular wait"
+    ],
+    "correct_indices": [
+      0,
+      1,
+      3
+    ],
     "rationale": "The four necessary conditions are mutual exclusion, hold and wait, no preemption, and circular wait."
   },
   {
-    "id": 5,
-    "stem": "What does TLB stand for?",
+    "id": "b6dc1b09-6b68-5bb1-842b-4bbae348d389",
     "type": "SHORT_ANSWER",
+    "difficulty": "medium",
+    "stem": "What does TLB stand for?",
     "answer": "Translation Lookaside Buffer",
     "rationale": "TLB is a small, fast cache for address translations."
   },
   {
-    "id": 6,
-    "stem": "What is the maximum number of threads an operating system can create?",
+    "id": "59f7e7cd-43ec-5b3a-9200-ff2911faefd9",
     "type": "SCQ",
-    "choices": ["1024", "4096", "65536", "No fixed limit mentioned in the text"],
+    "difficulty": "easy",
+    "stem": "What is the maximum number of threads an operating system can create?",
+    "choices": [
+      "1024",
+      "4096",
+      "65536",
+      "No fixed limit mentioned in the text"
+    ],
     "correct_index": 3,
     "rationale": "The text does not mention a maximum number of threads."
   }
