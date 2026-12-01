@@ -359,7 +359,9 @@ async def test_with_context_runs_fact_check_after_improve_and_stores_result():
         (25, "Grundstruktur wird erstellt"),
         (50, "Inhalte werden generiert"),
         (75, "Fragen werden optimiert"),
-        (100, "Quellenbelege werden geprüft"),
+        # Vor der Prüfung gemeldet, damit der Text während der Prüfung sichtbar ist.
+        (75, "Quellenbelege werden geprüft"),
+        (100, "Quellenbelege geprüft"),
     ])
     # Geprüft wird die verbesserte Fassung.
     sent = json.loads(runner.calls[3].context["questions_raw"])
@@ -413,7 +415,7 @@ async def test_failed_fact_check_does_not_fail_the_job():
     response, persistence = await _generate(runner, _request(context_text=CONTEXT), progress)
 
     assert [c.stage for c in runner.calls].count("FACT_CHECK") == 3
-    progress.assert_progress([25, 50, 75, 100])
+    progress.assert_progress([25, 50, 75, 75, 100])
     assert persistence.store_calls[0].questions[0]["fact_check"]["status"] == "not_checked"
     assert response.questions[0].question == IMPROVED[0]["stem"]
     assert response.questions[0].fact_check.status == "not_checked"
@@ -445,12 +447,16 @@ async def test_fact_check_uses_the_selected_provider():
     assert runner.calls[-1].llm_provider is provider
 
 
-async def test_cancel_during_fact_check_is_passed_on():
+@pytest.mark.parametrize("cancel_at, fact_check_calls", [
+    ("Quellenbelege werden geprüft", 0),  # vor der Prüfung abgebrochen: Modell wird nicht mehr gefragt
+    ("Quellenbelege geprüft", 1),         # nach der Prüfung abgebrochen: nichts wird gespeichert
+])
+async def test_cancel_around_fact_check_is_passed_on(cancel_at, fact_check_calls):
     class Cancelled(Exception):
         pass
 
     def on_progress(progress, label):
-        if label == "Quellenbelege werden geprüft":
+        if label == cancel_at:
             raise Cancelled()
 
     runner = FakeStageRunner([
@@ -464,6 +470,7 @@ async def test_cancel_during_fact_check_is_passed_on():
             persistence=persistence, stage_runner=runner, llm_provider=object(),
         )
 
+    assert [c.stage for c in runner.calls].count("FACT_CHECK") == fact_check_calls
     assert persistence.store_calls == []
 
 

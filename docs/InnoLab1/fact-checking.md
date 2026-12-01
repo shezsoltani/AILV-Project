@@ -140,7 +140,7 @@ Die Fortschrittsanzeige passt sich dynamisch an das Vorhandensein von Kontext an
 | **SKELETON** | 25 % ("Grundstruktur wird erstellt") | 33 % ("Grundstruktur wird erstellt") |
 | **CONTENT** | 50 % ("Inhalte werden generiert") | 66 % ("Inhalte werden generiert") |
 | **IMPROVE** | 75 % ("Fragen werden optimiert") | 100 % ("Fragen werden optimiert") |
-| **FACT_CHECK** | 100 % ("Quellenbelege werden geprüft") | *(entfällt)* |
+| **FACT_CHECK** | vor der Prüfung 75 % ("Quellenbelege werden geprüft"), danach 100 % ("Quellenbelege geprüft") | *(entfällt)* |
 
 Bei mehrteiligen Batches (z. B. 25 Fragen) gilt diese Schrittaufteilung proportional je Teilbatch.
 
@@ -338,29 +338,43 @@ for z in zitate:
 
 ### Ergebnisse
 
+Durchgeführt am 01.12.2026 mit der lokalen App (Docker), Ollama `qwen3:8b`, über die echte API (Login, PDF-Upload, Auftrag, Archiv). Unterlagen aus SCRUM-66 (T1, T4–T6: `doc_datenbanken_de.pdf`, T2: Text von `doc_netzwerke_de` als manueller Kontext). „Zitate wörtlich“ wurde mit derselben Normalisierung wie im Validator nachgeprüft.
+
 | Fall | Modell | Fragen | supported | partially_supported | not_supported | not_checked | Zitate wörtlich | Wiederholungen | Dauer |
 |------|--------|--------|-----------|---------------------|---------------|-------------|-----------------|----------------|-------|
-| T1 | Ollama (Modell eintragen) | | | | | | | | |
-| T1 | OpenAI (falls Key) | | | | | | | | |
-| T2 | Ollama | | | | | | | | |
-| T3 | Ollama | | | | | | | | |
-| T4 | Ollama | | | | | | | | |
-| T5 | Ollama | | | | | | | | |
-| T6 | Ollama | | | | | | | | |
+| T1 | Ollama qwen3:8b | 5 | 4 | 0 | 0 | 1 | 4/4 | 2 | 46 s |
+| T1 | OpenAI | – | – | – | – | – | – | – | nicht getestet (kein Key) |
+| T2 | Ollama qwen3:8b | 5 | 3 | 0 | 0 | 2 | 3/3 | 2 | 36 s |
+| T3 | Ollama qwen3:8b | 3 | – | – | – | – | – | keine Prüfung, `fact_check = null` | 56 s |
+| T4 | Ollama qwen3:8b | 5 | 5 | 0 | 0 | 0 | 6/6 | 2 | 44 s |
+| T5 | Ollama qwen3:8b | 12 (2 Batches) | 12 | 0 | 0 | 0 | 15/15 | 2 | 197 s |
+| T6 | Ollama qwen3:8b | 3 | 0 | 0 | 0 | 3 | – | 0 | 14 s |
+
+- **T3:** Fortschritt 33/66/100, keine FACT_CHECK-Aufrufe, Auftrag normal abgeschlossen.
+- **T4:** Die Generierung hat trotz des Themas „Das Mittelalter in Europa“ Fragen zu Datenbanken erzeugt, also zum Inhalt der Unterlage. Darum sind alle Fragen belegt. Das ist ein Verhalten der Stufe CONTENT, nicht des Fact-Checkings; der Fall „viele `not_supported`“ lässt sich so nicht nachstellen.
+- **T5:** Jeder Batch hat nur seine eigenen Fragen geprüft. Batch 1 ist einmal vor der Prüfung gescheitert (ungültige Antwort in CONTENT) und wurde vom Batch Runner wiederholt.
+- **T6:** Ollama wurde direkt nach IMPROVE beendet. Alle Fragen `not_checked`, Auftrag trotzdem abgeschlossen, Fragen gespeichert.
+- **Archiv (SCRUM-63):** Fragen aus T1 übernommen, im Archiv steht dasselbe `fact_check`. Nach Bearbeiten einer Frage im Archiv bekommt nur diese `not_checked` mit der Notiz „Frage wurde manuell nachbearbeitet. Bitte erneut prüfen.“; die anderen behalten ihr Ergebnis.
 
 ### Stichprobe von Hand (mit erwarteten Ergebnissen aus SCRUM-66)
 
+Die echte Stufe (Vorlage aus der Datenbank, Validator, Wiederholungen) mit den 18 Testfragen aus SCRUM-66 und dem PDF-Text als Unterlage. Abweichungen:
+
 | Frage | Erwartet | KI-Ergebnis | Stimmt? | Bemerkung |
 |-------|----------|-------------|---------|-----------|
-| | | | | |
+| datenbanken: Wofür steht ACID? | partially_supported | not_supported | nein | |
+| netzwerke: Protokolle beim dynamischen Routing | partially_supported | supported | nein | |
+| operating_systems: Notwendige Bedingungen für Deadlock | partially_supported | supported | nein | |
+| operating_systems: Wofür steht TLB? | partially_supported | supported | nein | |
+| alle übrigen 14 Fragen | | | ja | alle 3 `not_supported` richtig erkannt |
 
-Trefferquote: _ von _ Fragen stimmen mit der Erwartung überein.
+Trefferquote: 14 von 18 Fragen stimmen mit der Erwartung überein. Alle Abweichungen betreffen `partially_supported`, das das kleine Modell kaum erkennt.
 
 ### Gefundene Fehler
 
 | Nr | Beschreibung | Schritte zum Nachstellen | Ticket | Nach Behebung erneut geprüft |
 |----|--------------|--------------------------|--------|------------------------------|
-| | | | | |
+| 1 | Die Meldung „Quellenbelege werden geprüft“ war nie zu sehen: Sie wurde erst nach der Prüfung gesendet, direkt danach war der Auftrag fertig. Während der Prüfung stand „Fragen werden optimiert“. | Fragen mit Unterlagen generieren und `GET /api/jobs/{id}` laufend abfragen | SCRUM-15 | ja, 01.12.2026: Meldung erscheint jetzt bei 75 % während der Prüfung |
 
 ### Einschränkungen
 

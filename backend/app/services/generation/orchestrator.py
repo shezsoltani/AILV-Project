@@ -97,6 +97,10 @@ async def generate_questions(
 
     # FACT_CHECK (nur mit Unterlagen; scheitert nie, sondern setzt not_checked)
     if with_fact_check:
+        # Vor der Prüfung melden, damit der Text sichtbar ist, solange sie läuft.
+        # (Danach ist der Auftrag sofort fertig, die Meldung würde nie angezeigt.)
+        if on_progress:
+            on_progress(progress_steps[2], "Quellenbelege werden geprüft")
         improved = await apply_fact_check(
             db=db,
             request_id=db_req.id,
@@ -109,7 +113,7 @@ async def generate_questions(
             llm_provider=llm_provider,
         )
         if on_progress:
-            on_progress(progress_steps[3], "Quellenbelege werden geprüft")
+            on_progress(progress_steps[3], "Quellenbelege geprüft")
 
     # letzter Prompt = IMPROVE
     improve_prompt = persistence.get_latest_prompt(
