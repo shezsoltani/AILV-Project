@@ -1,6 +1,6 @@
 # Generierung ohne LLM und Datenbank testen
 
-Alle sechs `generate_valid_*`-Funktionen akzeptieren optional `stage_runner`.
+Alle `generate_valid_*`-Funktionen (auch `generate_valid_fact_check`) akzeptieren optional `stage_runner`.
 Ohne diese Angabe (oder bei `None`) verwenden sie weiterhin `run_stage`.
 JSON-Verarbeitung, Validierung und Wiederholungen bleiben in den bestehenden Services.
 

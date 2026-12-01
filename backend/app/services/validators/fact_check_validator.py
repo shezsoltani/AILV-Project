@@ -113,6 +113,11 @@ def validate_fact_check(results, questions, context):
 
     normalized_context = _build_context(context)
 
+    # Nicht gefundene Zitate werden gesammelt und am Ende gemeinsam gemeldet.
+    # So kann das Modell beim nächsten Versuch alle falschen Zitate auf einmal
+    # korrigieren, statt jedes Mal nur das erste zu erfahren.
+    quote_errors: list[str] = []
+
     # --- Inhalt je Ergebnis --------------------------------------------------
     for item in results:
         qid = item["id"]
@@ -180,6 +185,9 @@ def validate_fact_check(results, questions, context):
                 similar = _most_similar_sentence(quote, context)
                 if similar:
                     message += f' Ähnlichster Satz in den Unterlagen: "{similar}"'
-                raise FactCheckValidationError(message)
+                quote_errors.append(message)
+
+    if quote_errors:
+        raise FactCheckValidationError("\n".join(quote_errors))
 
     return results

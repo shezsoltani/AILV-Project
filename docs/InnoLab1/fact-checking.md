@@ -12,7 +12,7 @@ Das Fact-Checking ermöglicht es Lehrenden nachzuvollziehen, ob und durch welche
 1. **Keine Veränderung von Fragen:** Das Fact-Checking prüft ausschließlich; es verändert weder Fragetext, Distraktoren, richtige Antworten noch Begründungen.
 2. **Geprüft wird nur gegen den Kontext:** Es wird ausschließlich der mitgegebene Text (`context_text` und/oder `upload_context`) herangezogen, kein allgemeines Weltwissen des Modells.
 3. **Wörtliche Zitate:** Jedes Zitat in `evidence` muss wörtlich im Kontext vorkommen. Dies wird strikt vom Backend verifiziert, nicht vom Sprachmodell.
-4. **Fehlertoleranz (Graceful Degradation):** Schlägt das Fact-Checking fehl, bricht der Gesamtauftrag **nicht** ab. Die Fragen werden normal ausgeliefert und gespeichert (Status `not_checked`).
+4. **Fehlertoleranz (Graceful Degradation):** Schlägt das Fact-Checking fehl, bricht der Gesamtauftrag **nicht** ab. Die Fragen werden normal ausgeliefert und gespeichert (Status `not_checked` für die Fragen, die nicht belegt werden konnten; siehe Abschnitt 5).
 5. **Bedingte Ausführung:** Die Prüfung findet **nur** statt, wenn ein Kontext übergeben wurde. Ohne Kontext entfällt die Stufe vollständig.
 6. **Provider-Kompatibilität:** Das Fact-Checking funktioniert gleichermaßen mit OpenAI- und lokalen Ollama-Modellen.
 
@@ -159,7 +159,9 @@ Bei mehrteiligen Batches (z. B. 25 Fragen) gilt diese Schrittaufteilung proporti
    - Bei jedem Neuversuch wird dem Prompt der Fehlerkontext (`previous_error`, `attempt`) mitgegeben.
 2. **Fallback bei anhaltendem Fehler:**
    - Schlagen alle 3 Versuche fehl oder kommt es zu einem Timeout/Dienstausfall des LLMs (z. B. lokaler Ollama-Container offline), wird **keine Exception** nach außen geworfen.
-   - Jede betroffene Frage erhält automatisch:
+   - **Einzelergebnisse werden behalten (Entscheidung 01.12.2026):** Waren alle 3 Versuche als Ganzes ungültig, behält jede Frage ihr zuletzt gültiges Einzelergebnis (Zitat wörtlich, Status passt). Nur Fragen ohne gültiges Einzelergebnis bekommen `not_checked` mit der Notiz „Für diese Frage konnte kein wörtlicher Beleg aus den Unterlagen bestätigt werden.“ Grund: Vorher machte eine einzige Frage mit falschem Zitat den Beleg aller Fragen des Batches zunichte.
+   - **`not_checked`, nicht `not_supported`:** Ein falsches Zitat heißt nur, dass der Beleg nicht bestätigt werden konnte. Oft steht die Antwort sehr wohl in den Unterlagen und das Modell hat den Satz nur umformuliert. `not_supported` würde behaupten, dass sie fehlt.
+   - War keine Frage gültig, oder der Anbieter war nicht erreichbar bzw. die Vorlage fehlte, erhält jede Frage:
      ```json
      {
        "status": "not_checked",
@@ -197,6 +199,7 @@ Wird eine bereits geprüfte Frage nachträglich von Hand durch die Lehrkraft bea
    - Ein Zitat gilt nur dann als gültig, wenn es nach String-Normalisierung (Entfernen redundanter Whitespaces, Trimmen) als exakter Teilstring im normalisierten Kontext enthalten ist.
    - Ein Satzzeichen am Ende des Zitats (z. B. ein Punkt nach einem Satzteil) zählt nicht mit. Kleine Modelle beenden zitierte Satzteile oft mit einem Punkt, der im Text an dieser Stelle nicht steht.
    - Kann ein vom Modell geliefertes Zitat nicht im Kontext gefunden werden, lehnt der Backend-Validator das Fact-Checking-Ergebnis ab. Die Fehlermeldung nennt das falsche Zitat und, falls vorhanden, den ähnlichsten Satz aus den Unterlagen. Diese Meldung bekommt das Modell beim nächsten Versuch als `previous_error`. Das Ergebnis selbst korrigiert das Backend nicht.
+   - Sind mehrere Zitate falsch, nennt die Fehlermeldung **alle** (eine Zeile pro Zitat). Vorher wurde nur das erste gemeldet; das Modell korrigierte dann diesen einen Fehler und machte beim nächsten Versuch einen anderen (siehe Abschnitt 10).
 3. **Status-Konsistenz:**
    - `status == "supported"` erfordert mindestens 1 gültiges Zitat in `evidence`.
    - `status == "partially_supported"` erfordert mindestens 1 gültiges Zitat in `evidence`.
@@ -363,3 +366,55 @@ Trefferquote: _ von _ Fragen stimmen mit der Erwartung überein.
 
 - Anzeige im Frontend erfolgt erst in Sprint 4 (SCRUM-17).
 - Kleine lokale Modelle erfinden öfter Zitate; der Backend-Validator fängt dies jedoch zuverlässig ab.
+
+---
+
+## 10. Einbau in die Fragengenerierung (SCRUM-15)
+
+### Code
+
+| Datei | Inhalt |
+|---|---|
+| `backend/app/services/generation/fact_check_service.py` | Neue Stufe. `generate_valid_fact_check` führt die Vorlage `FACT_CHECK` aus, liest das JSON und prüft es mit `validate_fact_check` (bis zu 3 Versuche, Fehler als `previous_error`). `apply_fact_check` hängt das Ergebnis an jede Frage und fängt jeden Fehler ab (gültige Einzelergebnisse bleiben, sonst `not_checked`, Eintrag im Log). |
+| `backend/app/services/generation/orchestrator.py` | Ruft die Stufe nach IMPROVE auf, nur wenn `context_text` oder `upload_context` Text enthält. Fortschritt mit Unterlagen 25/50/75/100, ohne wie bisher 33/66/100. |
+| `backend/app/services/validators/fact_check_validator.py` | Meldet jetzt alle falschen Zitate auf einmal (siehe 7.2). |
+
+`batch_runner.py` und `job_runner.py` mussten nicht geändert werden: Jeder Batch ruft den Orchestrator auf und prüft dabei nur seine eigenen Fragen, mit dem gewählten Anbieter (OpenAI oder Ollama). Abbrechen funktioniert wie bisher über die Fortschrittsmeldung.
+
+### Details
+
+- **Was das Modell sieht:** pro Frage `id`, `type`, `difficulty`, `stem`, `choices`, `correct_index`/`correct_indices`, `answer`, `rationale`. Fehlt eine `id` oder kommt sie doppelt vor, bekommen die Fragen die Nummern `"1"`, `"2"`, … als `id`, damit jedes Ergebnis eindeutig zugeordnet werden kann.
+- **Gespeichert** wird wie bisher die IMPROVE-Fassung (Stufe `IMPROVE` in `generated_questions`), jetzt mit `fact_check` (Speicherung aus SCRUM-63). Die Fragen selbst ändert die Prüfung nicht.
+- **`not_checked`** gibt es für eine Frage, wenn sie in keinem der 3 Versuche ein gültiges Einzelergebnis hatte (die anderen Fragen behalten ihres), und für alle Fragen, wenn der Anbieter nicht erreichbar ist (keine Wiederholung) oder die Vorlage `FACT_CHECK` in der Datenbank fehlt (Migration 003 nicht eingespielt). Der Auftrag läuft in allen Fällen durch.
+- **Eigene Prompts** aus dem Prompt-Editor gibt es für `FACT_CHECK` noch nicht; es wird immer die Vorlage aus der Datenbank verwendet.
+
+### Tests
+
+- `backend/tests/unit/generation/test_fact_check_stage.py`: Service und Orchestrator mit dem Fake-LLM (mit Kontext, nur Upload, ohne Kontext, erfundenes Zitat mit Wiederholung, drei Fehlversuche (gültige Einzelergebnisse bleiben, Rest `not_checked`), Anbieterfehler, fehlende Vorlage, Reihenfolge der Ergebnisse, Ersatz-ids, Fortschritt, Abbrechen, Anbieterwahl, die erwarteten Ergebnisse aus SCRUM-66).
+- `backend/tests/integration/test_fact_check_generation_flow.py`: Ende zu Ende über `POST /api/generate`, echten Job Runner und PostgreSQL bis ins Archiv; zusätzlich ohne Vorlage, ohne Kontext, mit einer richtig und einer falsch belegten Frage, und mit zwei Batches (12 Fragen).
+- Gesamte Suite: 691 Tests bestanden (01.12.2026).
+
+### Live-Test mit Ollama (01.12.2026)
+
+Ganzer Ablauf (alle vier Stufen) mit `qwen3:8b`, echten Vorlagen aus der lokalen Datenbank und dem PDF-Text der drei Unterlagen aus SCRUM-66 als `upload_context`, je 5 Fragen gemischter Typen.
+
+**Erster Lauf (Validator meldet nur das erste falsche Zitat):** 0 von 3 Aufträgen mit gültigem Prüfergebnis, alle 12 Fragen `not_checked`. In den Logs sieht man, dass das Modell bei jedem Versuch einen anderen Fehler machte.
+
+**Zweiter Lauf (Validator meldet alle falschen Zitate):**
+
+| Unterlage | Ergebnis | Einzeln gültige Ergebnisse je Versuch |
+|---|---|---|
+| Netzwerke (de) | gültig im 2. Versuch: 4× supported, 1× not_supported | 4/5, 5/5 |
+| Operating Systems (en) | gültig im 1. Versuch: 5× supported | 5/5 |
+| Datenbanken (de) | nach 3 Versuchen `not_checked` | 2/5, 4/5, 3/5 |
+
+Die Zitate der gültigen Läufe wurden von Hand angesehen und passen zur jeweiligen Frage.
+
+**Was auffiel:**
+
+- **Eine falsche Frage machte den ganzen Batch ungültig.** Bei Datenbanken formulierte das Modell einzelne Sätze um („Indizes sind Datenstrukturen …“ statt „Ein Index ist eine Datenstruktur …“) oder erfand ein Zitat für ACID, das in der Unterlage nicht vorkommt. Dadurch verloren auch die richtig belegten Fragen ihren Beleg.
+- **Darum werden jetzt gültige Einzelergebnisse behalten** (Abschnitt 5). Die drei echten Ollama-Antworten des Datenbanken-Laufs wurden danach noch einmal durch die neue Logik geschickt: Statt 5× `not_checked` ergeben sie 4× `supported` und 1× `not_supported` (ACID). Jede Frage war in mindestens einem Versuch richtig belegt.
+- **Überschriften im Zitat.** Beim PDF-Text steht die Überschrift ohne Satzzeichen vor dem ersten Satz („Indizes Ein Index ist …“). Das Modell übernimmt sie manchmal ins Zitat. Das ist wörtlich richtig und wird angenommen, sieht aber etwas unschön aus.
+- **`note` bleibt oft leer.** Das Modell liefert meist `""`. Das ist erlaubt, aber für Lehrende wenig hilfreich.
+- **CONTENT liefert gelegentlich ungültiges JSON**, schon vor der Prüfung. Das fängt die Wiederholung im Batch Runner ab und hat mit dem Fact-Checking nichts zu tun.
+- OpenAI wurde nicht getestet (kein Key vorhanden).

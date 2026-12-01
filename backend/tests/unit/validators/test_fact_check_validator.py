@@ -86,6 +86,20 @@ def test_rejected_quote_is_named_in_error():
         validate_fact_check(results, QUESTIONS, _context())
 
 
+def test_all_wrong_quotes_are_reported_together():
+    results = [
+        {"id": 1, "status": "supported",
+         "evidence": ["Die Photosynthese findet im Zellkern statt."], "note": "x"},
+        {"id": 2, "status": "supported",
+         "evidence": ["Chlorophyll absorbiert vor allem grünes Licht."], "note": "y"},
+    ]
+    with pytest.raises(FactCheckValidationError) as error:
+        validate_fact_check(results, QUESTIONS, _context())
+    message = str(error.value)
+    assert "Frage 1" in message and "Frage 2" in message
+    assert f'Ähnlichster Satz in den Unterlagen: "{QUOTE_2}"' in message
+
+
 def test_sentence_part_with_added_period_is_found():
     # Im Text geht der Satz weiter; das Modell hat nach "statt" einen Punkt gesetzt.
     context = "Die Photosynthese findet in den Chloroplasten statt und braucht Licht."
