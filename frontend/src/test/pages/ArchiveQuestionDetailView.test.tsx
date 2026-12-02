@@ -1,8 +1,38 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArchiveQuestionDetailView } from '../../pages/questions/ArchiveQuestionDetailView';
+import { JobContextProvider, type ActiveJob } from '../../context/JobContext';
 import type { Course } from '../../types/courses';
 import type { GeneratedQuestion } from '../../types/generatedQuestion';
+
+let mockActiveJob: ActiveJob | null = null;
+vi.mock('../../context/JobContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../context/JobContext')>();
+  return {
+    ...actual,
+    useJobContext: () => ({ activeJob: mockActiveJob, addJob: vi.fn(), dismissJob: vi.fn() }),
+  };
+});
+
+const getParamsMock = vi.fn().mockResolvedValue({
+  request_id: 'request-1',
+  topic: 'Lineare Algebra',
+  language: 'de',
+  count: 10,
+  types: ['SCQ'],
+  difficulty_distribution: { easy: 1, medium: 0, hard: 0 },
+  has_context: false,
+  has_upload_context: false,
+  course_ids: [],
+});
+
+vi.mock('../../services/questionsApi', () => ({
+  getCollectionExtensionParameters: (...args: unknown[]) => getParamsMock(...args),
+  startCollectionExtension: vi.fn(),
+  getArchiveDrafts: vi.fn().mockResolvedValue({ request_id: 'request-1', drafts: [] }),
+  acceptArchiveDrafts: vi.fn(),
+  discardArchiveDrafts: vi.fn(),
+}));
 
 const COURSES: Course[] = [
   { id: 'course-a', name: 'Mathematik 1', created_at: '2026-11-01T10:00:00Z', question_count: 1 },
@@ -20,6 +50,7 @@ const QUESTION: GeneratedQuestion = {
 };
 
 const renderDetail = (onSaveQuestionCourses = vi.fn().mockResolvedValue(undefined)) => render(
+  <JobContextProvider>
   <ArchiveQuestionDetailView
     selectedRequestId="request-1"
     selectedTopic="Lineare Algebra"
@@ -43,10 +74,14 @@ const renderDetail = (onSaveQuestionCourses = vi.fn().mockResolvedValue(undefine
     onSaveArchivedQuestions={vi.fn()}
     onRequestDelete={vi.fn()}
   />
+  </JobContextProvider>
 );
 
 describe('Archivfrage: LV-Zuordnung ändern', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockActiveJob = null;
+  });
 
   it('zeigt vorhandene Zuordnungen als LV-Namen an', () => {
     renderDetail();
@@ -102,4 +137,44 @@ describe('Archivfrage: LV-Zuordnung ändern', () => {
     expect(screen.getByText('Zugeordnet:').parentElement).toHaveTextContent('Mathematik 1');
     expect(screen.getByRole('checkbox', { name: 'Software Engineering' })).toBeInTheDocument();
   });
+});
+
+describe('Archivfrage: Weitere Fragen generieren', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockActiveJob = null;
+  });
+
+  it('öffnet den Dialog über den Button "Weitere Fragen generieren"', async () => {
+    renderDetail();
+
+    const button = screen.getByRole('button', { name: 'Weitere Fragen generieren' });
+    expect(button).toBeEnabled();
+
+    fireEvent.click(button);
+
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    expect(await screen.findByText(/Thema: Lineare Algebra/)).toBeInTheDocument();
+  });
+
+  it.each(['pending', 'running'] as const)(
+    'sperrt den Button, solange ein Job aktiv ist (%s)',
+    (status) => {
+      mockActiveJob = {
+        jobId: 'job-1',
+        jobType: 'extend_questions',
+        status,
+        progress: 25,
+        batchCurrent: 1,
+        batchTotal: 2,
+        batchRetrying: false,
+        stageLabel: null,
+        resultData: null,
+        errorMessage: null,
+      };
+      renderDetail();
+
+      expect(screen.getByRole('button', { name: 'Weitere Fragen generieren' })).toBeDisabled();
+    },
+  );
 });

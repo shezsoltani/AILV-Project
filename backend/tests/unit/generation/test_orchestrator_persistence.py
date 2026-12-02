@@ -49,11 +49,18 @@ def block_network(monkeypatch):
 
 @pytest.fixture
 def stub_question_stages(monkeypatch):
+    prompt_id = uuid4()
+
+    async def improve(*, on_prompt_used, **kwargs):
+        on_prompt_used(prompt_id)
+        return IMPROVED_QUESTIONS
+
     monkeypatch.setattr(orchestrator, "generate_valid_skeleton", AsyncMock(return_value=SKELETON))
     monkeypatch.setattr(orchestrator, "generate_valid_content", AsyncMock(return_value=QUESTIONS))
     monkeypatch.setattr(
-        orchestrator, "generate_valid_improved_content", AsyncMock(return_value=IMPROVED_QUESTIONS),
+        orchestrator, "generate_valid_improved_content", improve,
     )
+    return prompt_id
 
 
 @pytest.fixture
@@ -93,12 +100,12 @@ async def test_generate_questions_runs_with_fake_persistence_and_no_db(stub_ques
     assert fake.request_calls[0].user_id == user_id
     assert fake.request_calls[0].existing_request_id is None
 
-    assert fake.prompt_lookup_calls == [PromptLookupCall(fake.request.id, "IMPROVE")]
+    assert fake.prompt_lookup_calls == []
 
     assert len(fake.store_calls) == 1
     store_call = fake.store_calls[0]
     assert store_call.request_id == fake.request.id
-    assert store_call.prompt_id == fake.latest_prompt.id
+    assert store_call.prompt_id == stub_question_stages
     assert store_call.stage == "IMPROVE"
     assert store_call.questions == IMPROVED_QUESTIONS
 
@@ -115,13 +122,11 @@ async def test_generate_questions_reuses_existing_request_id(stub_question_stage
     assert fake.request_calls[0].existing_request_id == existing_id
 
 
-async def test_generate_questions_raises_when_no_improve_prompt_found(stub_question_stages):
-    class NoPromptPersistence(FakeQuestionGenerationPersistence):
-        def get_latest_prompt(self, db, *, request_id, stage):
-            self.prompt_lookup_calls.append(PromptLookupCall(request_id, stage))
-            return None
-
-    fake = NoPromptPersistence()
+async def test_generate_questions_raises_when_no_improve_prompt_found(stub_question_stages, monkeypatch):
+    monkeypatch.setattr(
+        orchestrator, "generate_valid_improved_content", AsyncMock(return_value=IMPROVED_QUESTIONS),
+    )
+    fake = FakeQuestionGenerationPersistence()
 
     with pytest.raises(PromptStateError):
         await orchestrator.generate_questions(

@@ -8,6 +8,7 @@ Gewartet wird nicht per Sleep: Der Job Runner wird direkt ``await``-et und ist d
 """
 import json
 from collections import Counter
+from datetime import datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 import pytest
@@ -110,6 +111,47 @@ async def _run_job(db_session, db_session_factory, job):
         job["job_id"], job["request_data"], job["user_id"],
         session_factory=db_session_factory,
     )
+
+
+async def test_archive_extension_stores_drafts_with_its_own_prompt(
+    client, db_session, db_session_factory, two_users, finalized_archive_factory,
+    question_prompt_templates, fake_llm, monkeypatch,
+):
+    owner, _ = two_users
+    collection = finalized_archive_factory(owner["user"])
+    request_id = collection["request_id"]
+    previous_prompt = db_session.scalars(
+        select(PromptEntry).where(PromptEntry.request_id == request_id)
+    ).one()
+    # Force the existing prompt to sort before the new one by created_at DESC.
+    previous_prompt.created_at = datetime.now(timezone.utc) + timedelta(hours=1)
+    previous_prompt_id = previous_prompt.id
+    db_session.flush()
+    calls = []
+    monkeypatch.setattr(
+        "app.api.routes_archive_extend.run_questions_job", lambda *args: calls.append(args)
+    )
+    for response in (_skeleton(), _content(), _improved()):
+        fake_llm.add_response(response)
+
+    response = client.post(
+        f"/api/archive/{request_id}/generate-more", headers=owner["headers"], json={"count": 2}
+    )
+    assert response.status_code == 202, response.text
+    db_session.close()
+    await run_questions_job(*calls[0], session_factory=db_session_factory)
+
+    job = db_session.get(Job, UUID(response.json()["job_id"]))
+    assert job.status == "completed", job.error_message
+    assert job.result_data["request_id"] == str(request_id)
+    assert db_session.get(GenerationRequest, request_id).count == 1
+    drafts = db_session.scalars(
+        select(GeneratedQuestion).where(GeneratedQuestion.request_id == request_id)
+    ).all()
+    assert sorted(draft.stem for draft in drafts) == sorted(IMPROVED_STEMS)
+    assert len({draft.prompt_id for draft in drafts}) == 1
+    assert drafts[0].prompt_id != previous_prompt_id
+    assert drafts[0].prompt.response_text == _improved()
 
 
 def _prompt_entries(db_session, request_id):

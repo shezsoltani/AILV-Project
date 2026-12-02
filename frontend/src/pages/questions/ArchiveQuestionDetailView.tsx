@@ -4,11 +4,20 @@
 import React from 'react';
 import { QuestionsList } from '../../components/generate';
 import { ErrorBanner, ExportDropdownButton } from '../../components/shared';
-import type { GeneratedQuestion } from '../../types/generatedQuestion';
+import type { GeneratedQuestion, QuestionDifficulty } from '../../types/generatedQuestion';
+import type { QuestionType } from '../../types/generate';
 import type { Course } from '../../types/courses';
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ApiError } from '../../error-handling/AppErrors';
 import { ClipboardList } from 'lucide-react';
+import {
+  DraftPreview,
+  ExtendCollectionDialog,
+  QuestionFilterBar,
+  filterQuestionsByTypeAndDifficulty,
+} from '../../components/archive';
+import { useJobContext } from '../../context/JobContext';
+import { useCollectionExtension } from '../../hooks/questions/useCollectionExtension';
 
 interface ArchiveQuestionDetailViewProps {
   selectedRequestId: string;
@@ -31,6 +40,7 @@ interface ArchiveQuestionDetailViewProps {
   onArchivedQuestionChange: (q: GeneratedQuestion) => void;
   onCancelEdit: () => void;
   onSaveArchivedQuestions: () => void | Promise<void>;
+  onReloadCollection?: () => void | Promise<void>;
   onRequestDelete: (requestId: string) => void;
   activeFilterName?: string | null;
 }
@@ -141,11 +151,74 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
                                                                                       onArchivedQuestionChange,
                                                                                       onCancelEdit,
                                                                                       onSaveArchivedQuestions,
+                                                                                      onReloadCollection,
                                                                                       onRequestDelete,
                                                                                       activeFilterName,
                                                                                     }) => {
+  const { activeJob } = useJobContext();
+  const [isExtendDialogOpen, setIsExtendDialogOpen] = useState(false);
+  const [selectedTypes, setSelectedTypes] = useState<QuestionType[]>([]);
+  const [selectedDifficulties, setSelectedDifficulties] = useState<QuestionDifficulty[]>([]);
+  const hasActiveJob = activeJob?.status === 'pending' || activeJob?.status === 'running';
+
+  const {
+    isStarting: isStartingExtension,
+    error: extensionError,
+    drafts,
+    targetQuestionId,
+    selectedDraftIds,
+    selectedCourseIds: draftCourseIds,
+    isLoadingDrafts,
+    isSubmittingDrafts,
+    draftsError,
+    extensionJobError,
+    loadDrafts,
+    toggleDraftSelection,
+    updateDraft,
+    toggleCourseSelection: toggleDraftCourseSelection,
+    acceptSelectedDrafts,
+    replaceTargetQuestion,
+    addAlternativeQuestion,
+    discardAllDrafts,
+    regenerateQuestion,
+  } = useCollectionExtension(selectedRequestId);
+
+  const targetQuestion = useMemo(
+    () =>
+      targetQuestionId
+        ? archivedQuestions.find((question) => question.id === targetQuestionId) ?? null
+        : null,
+    [targetQuestionId, archivedQuestions],
+  );
+
+  const archivedQuestionsRef = useRef(archivedQuestions);
+  archivedQuestionsRef.current = archivedQuestions;
+
+  // Offene Entwürfe beim Öffnen der Sammlung sowie nach Abschluss eines Erweiterungsjobs laden.
+  useEffect(() => {
+    void loadDrafts(archivedQuestionsRef.current);
+  }, [selectedRequestId, loadDrafts]);
+
+  useEffect(() => {
+    if (activeJob?.jobType === 'extend_questions' && activeJob.status === 'completed') {
+      void loadDrafts(archivedQuestionsRef.current);
+    }
+  }, [activeJob?.jobId, activeJob?.jobType, activeJob?.status, loadDrafts]);
+
+  const sourceQuestions = isEditMode ? editableQuestions : archivedQuestions;
+  const visibleQuestions = useMemo(
+    () => filterQuestionsByTypeAndDifficulty(sourceQuestions, selectedTypes, selectedDifficulties),
+    [sourceQuestions, selectedTypes, selectedDifficulties],
+  );
+  const hasTypeOrDifficultyFilter = selectedTypes.length > 0 || selectedDifficulties.length > 0;
+
   return (
       <div className="page">
+        <ExtendCollectionDialog
+            isOpen={isExtendDialogOpen}
+            requestId={selectedRequestId}
+            onClose={() => setIsExtendDialogOpen(false)}
+        />
         {/* Button zum Zurückkehren zur Themen-Liste */}
         <div className="archive-back-button">
           <button
@@ -196,6 +269,8 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
         <ErrorBanner message={questionsError} />
         <ErrorBanner message={saveError} />
         <ErrorBanner message={deleteError} />
+        <ErrorBanner message={extensionError} />
+        <ErrorBanner message={extensionJobError} />
         {assignmentNotice && <div className="success-banner" role="status">{assignmentNotice}</div>}
         {saveSuccess && (
             <div className="success-banner" role="status">
@@ -204,6 +279,24 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
               </div>
             </div>
         )}
+
+        <DraftPreview
+          drafts={drafts}
+          selectedDraftIds={selectedDraftIds}
+          selectedCourseIds={draftCourseIds}
+          courses={courses}
+          targetQuestion={targetQuestion}
+          isLoading={isLoadingDrafts}
+          isSubmitting={isSubmittingDrafts}
+          error={draftsError}
+          onToggleDraft={toggleDraftSelection}
+          onDraftChange={updateDraft}
+          onToggleCourse={toggleDraftCourseSelection}
+          onAccept={() => acceptSelectedDrafts(onReloadCollection)}
+          onReplace={() => replaceTargetQuestion(onReloadCollection)}
+          onAddAlternative={() => addAlternativeQuestion(onReloadCollection)}
+          onDiscard={() => discardAllDrafts(onReloadCollection)}
+        />
 
         {/* Empty-State wenn keine Fragen gefunden wurden */}
         {!isLoadingQuestions && !questionsError && archivedQuestions.length === 0 && (
@@ -249,6 +342,15 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
                         />
                       </svg>
                       Bearbeiten
+                    </button>
+                    <button
+                        type="button"
+                        className="secondary-button archive-button-with-icon"
+                        onClick={() => setIsExtendDialogOpen(true)}
+                        disabled={isLoadingQuestions || isSaving || isDeleting || hasActiveJob}
+                        title={hasActiveJob ? 'Es läuft bereits ein Job.' : undefined}
+                    >
+                      Weitere Fragen generieren
                     </button>
                     <ExportDropdownButton
                         jobId={selectedRequestId}
@@ -345,15 +447,40 @@ export const ArchiveQuestionDetailView: React.FC<ArchiveQuestionDetailViewProps>
                   </div>
               )}
 
-              {/* QuestionsList: Im Edit-Mode bearbeitbar, sonst read-only */}
-              <QuestionsList
-                  questions={isEditMode ? editableQuestions : archivedQuestions}
-                  onQuestionChange={isEditMode ? onArchivedQuestionChange : undefined}
-                  readOnly={!isEditMode}
-                  renderQuestionFooter={isEditMode ? undefined : (question) => (
-                      <QuestionCourseAssignment question={question} courses={courses} onSave={onSaveQuestionCourses} />
-                  )}
+              {/* Nur Anzeige filtern – Speichern nutzt weiter die vollständige editableQuestions-Liste. */}
+              <QuestionFilterBar
+                  selectedTypes={selectedTypes}
+                  selectedDifficulties={selectedDifficulties}
+                  onTypesChange={setSelectedTypes}
+                  onDifficultiesChange={setSelectedDifficulties}
+                  visibleCount={visibleQuestions.length}
+                  totalCount={sourceQuestions.length}
               />
+
+              {visibleQuestions.length === 0 ? (
+                  <div className="archive-empty-state" data-testid="question-filter-empty">
+                    <div className="archive-empty-state-icon" aria-hidden="true">
+                      <ClipboardList />
+                    </div>
+                    <p className="archive-empty-state-title">Keine Fragen für diesen Filter</p>
+                    <p className="archive-empty-state-description">
+                      {hasTypeOrDifficultyFilter
+                          ? 'Für die gewählte Kombination aus Fragetyp und Schwierigkeit gibt es keine Treffer.'
+                          : 'Zu diesem Thema wurden keine archivierten Fragen gefunden.'}
+                    </p>
+                  </div>
+              ) : (
+                  <QuestionsList
+                      questions={visibleQuestions}
+                      onQuestionChange={isEditMode ? onArchivedQuestionChange : undefined}
+                      readOnly={!isEditMode}
+                      onRegenerateQuestion={!isEditMode ? regenerateQuestion : undefined}
+                      isRegenerateDisabled={hasActiveJob || isStartingExtension || isLoadingQuestions || isSaving || isDeleting}
+                      renderQuestionFooter={isEditMode ? undefined : (question) => (
+                          <QuestionCourseAssignment question={question} courses={courses} onSave={onSaveQuestionCourses} />
+                      )}
+                  />
+              )}
             </>
         )}
       </div>

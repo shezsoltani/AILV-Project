@@ -5,19 +5,27 @@ import type { GeneratedQuestion } from '../../types/generatedQuestion';
 import { EditableQuestionCard } from './EditableQuestionCard';
 
 // Definiert, welche Daten (Props) diese Komponente von außen erhält
-interface QuestionsListProps {
-  questions: GeneratedQuestion[]; // Array aller generierten Fragen
-  onQuestionChange?: (updatedQuestion: GeneratedQuestion) => void; // Funktion bei Frageänderung (optional für read-only)
+interface QuestionsListProps<T extends GeneratedQuestion = GeneratedQuestion> {
+  questions: T[]; // Array aller generierten Fragen
+  onQuestionChange?: (updatedQuestion: T) => void; // Funktion bei Frageänderung (optional für read-only)
   readOnly?: boolean; // Wenn true, werden Fragen nicht editierbar angezeigt
-  renderQuestionFooter?: (question: GeneratedQuestion) => React.ReactNode; // optionaler Zusatz unter jeder Frage
+  onRegenerateQuestion?: (questionId: string) => void; // optionaler "Neu generieren"-Trigger je Karte
+  isRegenerateDisabled?: boolean;
+  description?: React.ReactNode; // Optionaler Beschreibungstext (null blendet Beschreibung aus)
+  renderQuestionHeader?: (question: T, index: number) => React.ReactNode; // optionaler Zusatz im Kartenkopf
+  renderQuestionFooter?: (question: T) => React.ReactNode; // optionaler Zusatz unter jeder Frage
 }
 
-export const QuestionsList: React.FC<QuestionsListProps> = ({
+export function QuestionsList<T extends GeneratedQuestion = GeneratedQuestion>({
   questions,
   onQuestionChange,
   readOnly = false,
+  onRegenerateQuestion,
+  isRegenerateDisabled = false,
+  description,
+  renderQuestionHeader,
   renderQuestionFooter,
-}) => {
+}: QuestionsListProps<T>) {
   // State für die Anzeige der richtigen Antworten (bei MCQ und TRUE_FALSE-Fragen relevant)
   const [showCorrectAnswer, setShowCorrectAnswer] = useState<boolean>(false);
 
@@ -26,17 +34,17 @@ export const QuestionsList: React.FC<QuestionsListProps> = ({
     return null;
   }
 
+  const descriptionContent =
+    description !== undefined
+      ? description
+      : readOnly
+        ? 'Archivierte Fragen (nur lesend)'
+        : 'Die Generierung der Prüfungsfragen ist abgeschlossen. Die Inhalte, Schwierigkeitsgrade und Antwortoptionen können nun überprüft, editiert und final gespeichert werden.';
+
   return (
     <section className="questions-section">
-      {!readOnly && (
-        <p className="questions-description">
-          Die Generierung der Prüfungsfragen ist abgeschlossen. Die Inhalte, Schwierigkeitsgrade und Antwortoptionen können nun überprüft, editiert und final gespeichert werden.
-        </p>
-      )}
-      {readOnly && (
-        <p className="questions-description">
-          Archivierte Fragen (nur lesend)
-        </p>
+      {descriptionContent !== null && (
+        <p className="questions-description">{descriptionContent}</p>
       )}
 
       {/* Für jede Frage wird eine bearbeitbare Karte gerendert */}
@@ -47,9 +55,12 @@ export const QuestionsList: React.FC<QuestionsListProps> = ({
             question={q}
             questionNumber={index + 1}
             totalQuestions={questions.length}
-            onQuestionChange={onQuestionChange}
+            onQuestionChange={onQuestionChange ? (updated) => onQuestionChange(updated as T) : undefined}
             showCorrectAnswer={showCorrectAnswer}
             readOnly={readOnly}
+            onRegenerate={onRegenerateQuestion}
+            isRegenerateDisabled={isRegenerateDisabled}
+            headerExtra={renderQuestionHeader?.(q, index)}
             footer={renderQuestionFooter?.(q)}
           />
         ))}

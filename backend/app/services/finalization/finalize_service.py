@@ -7,9 +7,9 @@ from fastapi import HTTPException, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ...models.finalization_models import FinalizeQuestionsRequest
+from ...models.finalization_models import FinalizeQuestionsRequest, FinalQuestion
 from ...models.generate_models import manual_edit_fact_check
-from ...models.sql_models import Question
+from ...models.sql_models import GeneratedQuestion, Question
 from ...persistence import course_repo
 from ...persistence.question_repo import (
     get_generated_questions_by_request,
@@ -20,31 +20,26 @@ from ...core.exceptions import FinalizeStateError
 from ..course_service import ensure_courses_belong_to_user
 
 
-def finalize_questions(
-    *,
+def persist_final_questions(
     db: Session,
-    req: FinalizeQuestionsRequest,
-    user_id: UUID | None = None,
-) -> int:
-    generated = get_generated_questions_by_request(db, req.request_id)
-
-    if not generated:
-        raise FinalizeStateError(
-            "No generated questions found for this request"
-        )
+    generated: list[GeneratedQuestion],
+    selections: list[FinalQuestion],
+    course_ids: list[UUID],
+    user_id: UUID | None,
+) -> list[Question]:
+    """Stage final questions and course links in the caller transaction."""
 
     # LV-Auswahl erneut prüfen, bevor irgendetwas geschrieben wird: Eine LV kann
     # zwischen Generieren und Speichern gelöscht worden sein.
-    course_ids: list[UUID] = []
-    if req.course_ids:
+    if course_ids:
         if user_id is None:
             raise ValueError("user_id is required when course_ids are given")
-        course_ids = ensure_courses_belong_to_user(db, user_id, req.course_ids)
+        course_ids = ensure_courses_belong_to_user(db, user_id, course_ids)
 
     gq_map = {q.id: q for q in generated}
     new_questions: list[Question] = []
 
-    for q in req.questions:
+    for q in selections:
         gq = gq_map.get(q.generated_question_id)
         if not gq:
             continue
@@ -93,14 +88,20 @@ def finalize_questions(
         add_final_question(db, question)
         new_questions.append(question)
 
-    # Fragen, Zuordnungen und das Entfernen der Entwürfe atomar speichern.
+    if course_ids and new_questions:
+        db.flush()
+        course_repo.add_question_courses(db, [question.id for question in new_questions], course_ids)
+    return new_questions
+
+
+def finalize_questions(
+    *, db: Session, req: FinalizeQuestionsRequest, user_id: UUID | None = None,
+) -> int:
+    generated = get_generated_questions_by_request(db, req.request_id)
+    if not generated:
+        raise FinalizeStateError("No generated questions found for this request")
     try:
-        if course_ids and new_questions:
-            # flush vergibt die endgültigen Question-IDs, ohne zu committen.
-            db.flush()
-            course_repo.add_question_courses(
-                db, [question.id for question in new_questions], course_ids
-            )
+        new_questions = persist_final_questions(db, generated, req.questions, req.course_ids, user_id)
         delete_generated_questions_by_request(db, req.request_id)
         db.commit()
     except IntegrityError:

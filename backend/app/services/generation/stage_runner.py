@@ -8,6 +8,17 @@ from ...persistence.prompt_repo import insert_prompt_entry
 from ..validators.custom_prompt_validator import validate_custom_prompt
 
 
+class StageResponse(str):
+    """Raw LLM text with the ID of the prompt that produced it."""
+
+    prompt_id: UUID
+
+    def __new__(cls, text: str, prompt_id: UUID) -> "StageResponse":
+        response = super().__new__(cls, text)
+        response.prompt_id = prompt_id
+        return response
+
+
 class StageRunner(Protocol):
     """Async boundary shared by production generation and test doubles."""
 
@@ -31,7 +42,7 @@ async def run_stage(
     context: dict,
     custom_prompt: Optional[str] = None,
     llm_provider: Optional[LLMProvider] = None,
-) -> str:
+) -> StageResponse:
     if custom_prompt is not None:
         validate_custom_prompt(stage, custom_prompt)
         template_text = custom_prompt
@@ -45,6 +56,7 @@ async def run_stage(
         stage=stage,
         prompt_text=prompt,
     )
+    prompt_id = prompt_entry.id
 
     try:
         # Load production settings only when the real runner is used.
@@ -60,4 +72,4 @@ async def run_stage(
     prompt_entry.response_text = response
     db.commit()
 
-    return response
+    return StageResponse(response, prompt_id)

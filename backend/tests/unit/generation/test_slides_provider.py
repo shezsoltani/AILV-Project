@@ -207,7 +207,7 @@ async def test_each_stage_keeps_provider_on_retry(generate, arguments, response)
 async def test_real_stage_runner_sends_all_prompts_to_selected_provider(monkeypatch):
     """Ganzer Ablauf mit dem echten run_stage: kein Rückfall auf den Standard-Anbieter OpenAI."""
     monkeypatch.setattr(stage_runner, "get_template_by_stage", lambda db, stage, language: stage)
-    monkeypatch.setattr(stage_runner, "insert_prompt_entry", lambda **kwargs: SimpleNamespace())
+    monkeypatch.setattr(stage_runner, "insert_prompt_entry", lambda **kwargs: SimpleNamespace(id=uuid4()))
     monkeypatch.setattr(
         "app.services.llm_client.get_default_llm_provider",
         Mock(side_effect=AssertionError("Rückfall auf den Standard-Anbieter")),

@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from ..llm_provider import LLMProvider
 from typing import Optional
 from sqlalchemy.orm import Session
@@ -6,7 +7,7 @@ import json
 from ..json_utils import safe_parse_json
 from ...core.exceptions import LLMJSONError, ImproveValidationError
 from ..validators.improve_validator import validate_improve
-from .stage_runner import StageRunner, run_stage
+from .stage_runner import StageResponse, StageRunner, run_stage
 
 async def generate_valid_improved_content(
     db: Session,
@@ -17,6 +18,8 @@ async def generate_valid_improved_content(
     custom_prompt: Optional[str] = None,
     stage_runner: Optional[StageRunner] = None,
     llm_provider: Optional[LLMProvider] = None,
+    *,
+    on_prompt_used: Callable[[UUID], None] | None = None,
 ) -> list[dict]:
     runner = run_stage if stage_runner is None else stage_runner
     context = {
@@ -39,6 +42,8 @@ async def generate_valid_improved_content(
         try:
             improved = safe_parse_json(llm_response)
             validate_improve(improved, original_questions)
+            if on_prompt_used is not None and isinstance(llm_response, StageResponse):
+                on_prompt_used(llm_response.prompt_id)
             return improved
 
         except (LLMJSONError, ImproveValidationError) as e:

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..core.auth_utils import get_current_user
 from ..db import get_db
+from ..models.job_models import JOB_TYPE_GENERATE_SLIDES
 from ..models.sql_models import User
 from ..persistence.generation_repo import get_generation_request
 from ..persistence.job_repository import get_job
@@ -119,7 +120,7 @@ def export_slides_pptx(
     if job.status != "completed":
         raise HTTPException(status_code=422, detail="Job ist noch nicht abgeschlossen.")
 
-    if job.job_type != "slides":
+    if job.job_type != JOB_TYPE_GENERATE_SLIDES:
         raise HTTPException(status_code=422, detail="Dieser Job enthält keine Folien.")
 
     result_data: dict = job.result_data or {}

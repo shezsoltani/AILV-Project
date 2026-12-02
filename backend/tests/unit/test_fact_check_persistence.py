@@ -216,9 +216,11 @@ class TestOrchestratorFactCheckMapping:
         ]
         monkeypatch.setattr(orchestrator, "generate_valid_skeleton", AsyncMock(return_value=skeleton))
         monkeypatch.setattr(orchestrator, "generate_valid_content", AsyncMock(return_value=improved))
-        monkeypatch.setattr(
-            orchestrator, "generate_valid_improved_content", AsyncMock(return_value=improved)
-        )
+        async def improve(*, on_prompt_used, **kwargs):
+            on_prompt_used(uuid4())
+            return improved
+
+        monkeypatch.setattr(orchestrator, "generate_valid_improved_content", improve)
 
         fake = FakeQuestionGenerationPersistence()
         req = GenerateRequest(topic="Normalformen", count=2)

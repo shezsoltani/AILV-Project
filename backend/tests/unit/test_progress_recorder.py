@@ -404,7 +404,7 @@ async def test_orchestrator_reports_progress_to_recorder(monkeypatch, orchestrat
             persistence=persistence,
         )
 
-    assert persistence.prompt_lookup_calls == [PromptLookupCall(request_id, "IMPROVE")]
+    assert persistence.prompt_lookup_calls == []
     assert persistence.store_calls == []
     recorder.assert_events(
         [

@@ -2,11 +2,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from ..models.job_models import JobStatusResponse
+from ..models.job_models import JOB_TYPE_EXTEND_QUESTIONS, JobStatusResponse
 from ..persistence.job_repository import get_job, update_job
 from ..core.auth_utils import get_current_user
 from ..models.sql_models import User
 from ..db import get_db
+from ..services.archive.draft_service import fail_extension_job
 
 router = APIRouter(prefix="/jobs")
 
@@ -41,7 +42,7 @@ async def get_job_status(
 
 
 @router.delete("/{job_id}", response_model=JobStatusResponse)
-async def cancel_job(
+def cancel_job(
     job_id: UUID,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -68,13 +69,16 @@ async def cancel_job(
             error_message=job.error_message,
         )
 
-    updated_job = update_job(
-        db,
-        job.id,
-        status="failed",
+    cancellation = dict(
         stage_label="Generierung abgebrochen",
         error_message="Generierung wurde vom Nutzer abgebrochen.",
     )
+
+    if job.job_type == JOB_TYPE_EXTEND_QUESTIONS:
+        request_id = UUID(job.request_data["existing_request_id"])
+        updated_job = fail_extension_job(db, request_id, current_user.id, job.id, **cancellation)
+    else:
+        updated_job = update_job(db, job.id, status="failed", **cancellation)
 
     if not updated_job:
         raise HTTPException(status_code=404, detail="Job not found.")
