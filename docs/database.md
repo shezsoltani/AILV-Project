@@ -59,8 +59,10 @@ erDiagram
         text stem
         jsonb choices
         int correct_index
+        jsonb correct_indices
         text answer
         text rationale
+        jsonb fact_check
         timestamp created_at
     }
 
@@ -73,8 +75,10 @@ erDiagram
         text stem
         jsonb choices
         int correct_index
+        jsonb correct_indices
         text answer
         text rationale
+        jsonb fact_check
         timestamp created_at
     }
 
@@ -192,7 +196,9 @@ Temporärer Speicher für Fragen während des Generierungsprozesses. Jede Zeile 
 
 **Wichtig:** Diese Tabelle enthält Zwischendaten. Nach der Finalisierung werden die Fragen nach `questions` übertragen und hier gelöscht.
 
-**Hauptfelder:** `id`, `request_id`, `prompt_id`, `stage`, `type`, `difficulty`, `stem`, `choices`, `correct_index`, `answer`, `rationale`, `created_at`
+**Hauptfelder:** `id`, `request_id`, `prompt_id`, `stage`, `type`, `difficulty`, `stem`, `choices`, `correct_index`, `correct_indices`, `answer`, `rationale`, `fact_check`, `created_at`
+
+`fact_check` (`JSONB`, nullable, SCRUM-63) speichert das optionale Prüfergebnis (`status`, `evidence`, `note`). Ohne Kontext bleibt die Spalte `NULL`.
 
 ### questions
 
@@ -203,7 +209,9 @@ Finalisierte Fragen im Archiv. Struktur ähnlich wie `generated_questions`, aber
 - Kein `stage`-Feld (Frage ist bereits finalisiert)
 - Enthält nur dauerhaft gespeicherte Fragen
 
-**Hauptfelder:** `id`, `request_id`, `prompt_id`, `type`, `difficulty`, `stem`, `choices`, `correct_index`, `answer`, `rationale`, `created_at`
+**Hauptfelder:** `id`, `request_id`, `prompt_id`, `type`, `difficulty`, `stem`, `choices`, `correct_index`, `correct_indices`, `answer`, `rationale`, `fact_check`, `created_at`
+
+`fact_check` (`JSONB`, nullable, SCRUM-63) wird beim Abschließen (`POST /api/finalize`) aus `generated_questions` übernommen. Bestehende Fragen ohne Quellenprüfung haben `fact_check = NULL`. Bei manueller Bearbeitung inhaltlicher Felder wird der Status serverseitig auf `not_checked` gesetzt (siehe `docs/InnoLab1/fact-checking.md`).
 
 ### generated_slides
 
@@ -446,3 +454,27 @@ Getestet mit PostgreSQL 16 (das Projekt nutzt `postgres:15`; die verwendeten SQL
 - Ob beim Finalisieren direkt LVs mitgegeben werden dürfen (Vorschlag: erst nachträglich zuordnen).
 - Ob Folien-Decks später ebenfalls LVs bekommen (nicht Teil von Sprint 1).
 - Ob und wann das Migrationsverfahren auf ein Werkzeug wie Alembic umgestellt wird (Abstimmung mit InnoLab3). Bis dahin gilt `db-migrations/`.
+
+---
+
+## Fact-Checking-Ergebnisse (`fact_check`, SCRUM-63)
+
+Für das Fact-Checking generierter Fragen gegen bereitgestellte Unterlagen (Epic SCRUM-62, Konzept SCRUM-13) wurden die Tabellen `generated_questions` und `questions` um eine optionale Spalte `fact_check JSONB` erweitert.
+
+| Was | Wo |
+|---|---|
+| SQLAlchemy-Spalten `GeneratedQuestion.fact_check` und `Question.fact_check` | `backend/app/models/sql_models.py` |
+| Neue Installation (leere DB) | `db-init/01_tables.sql` |
+| Bestehende Datenbanken (Migration UP) | `db-migrations/002_add_fact_check.up.sql` |
+| Rücknahme der Migration (Migration DOWN) | `db-migrations/002_add_fact_check.down.sql` |
+| Automatischer Test von Migration und Rücknahme | `db-migrations/test_002_fact_check.sh` |
+
+**Eigenschaften der Migration 002:**
+
+- **Additiv & abwärtskompatibel:** Fügt nur die nullable Spalte `fact_check JSONB` zu `generated_questions` und `questions` hinzu. Bestehende Zeilen bleiben unverändert (`fact_check = NULL`).
+- **Idempotent & transaktional:** Verwendet `ADD COLUMN IF NOT EXISTS` (UP) bzw. `DROP COLUMN IF EXISTS` (DOWN) innerhalb einer `BEGIN; ... COMMIT;`-Transaktion.
+- **Ausführung (Docker):**
+  ```bash
+  docker-compose exec -T db psql -U postgres -d aildb -v ON_ERROR_STOP=1 < db-migrations/002_add_fact_check.up.sql
+  ```
+  (Rücknahme analog mit `db-migrations/002_add_fact_check.down.sql`.)

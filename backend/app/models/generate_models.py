@@ -1,8 +1,37 @@
 # app/models/generate_models.py
 from uuid import UUID
 from pydantic import BaseModel, Field, field_validator
-from typing import List, Dict, Optional
+from typing import List, Dict, Literal, Optional
 from enum import Enum
+
+FactCheckStatus = Literal["supported", "partially_supported", "not_supported", "not_checked"]
+
+# Inhaltlich relevante Felder, deren Aenderung das bestehende Fact-Checking invalidiert (SCRUM-13 / SCRUM-63).
+FACT_CHECK_CONTENT_FIELDS = (
+    "stem",
+    "choices",
+    "correct_index",
+    "correct_indices",
+    "answer",
+    "rationale",
+)
+
+MANUAL_EDIT_FACT_CHECK_NOTE = "Frage wurde manuell nachbearbeitet. Bitte erneut prüfen."
+
+
+class FactCheckResult(BaseModel):
+    status: FactCheckStatus
+    evidence: List[str] = Field(default_factory=list)
+    note: Optional[str] = None
+
+
+def manual_edit_fact_check() -> dict:
+    """Erzeugt das invalidierte Fact-Check-Ergebnis nach manueller Bearbeitung."""
+    return {
+        "status": "not_checked",
+        "evidence": [],
+        "note": MANUAL_EDIT_FACT_CHECK_NOTE,
+    }
 
 class Language(str, Enum):
     de = "de"
@@ -47,6 +76,7 @@ class GeneratedQuestion(BaseModel):
     answer: Optional[str] = None  # for SHORT_ANSWER: correct answer
     rationale: Optional[str] = None
     course_ids: List[UUID] = Field(default_factory=list)
+    fact_check: Optional[FactCheckResult] = None
 
 class GenerateResponse(BaseModel):
     accepted: bool

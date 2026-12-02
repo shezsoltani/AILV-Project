@@ -3,7 +3,7 @@
 
 import React from 'react';
 import type { UseSlidesGenerateFormReturn } from '../../hooks/slides/useSlidesGenerateForm';
-import { ErrorBanner, PdfUpload } from '../shared';
+import { AiModelSelect, ErrorBanner, PdfUpload } from '../shared';
 
 interface SlidesGenerateFormProps {
   form: UseSlidesGenerateFormReturn;
@@ -20,11 +20,27 @@ export const SlidesGenerateForm: React.FC<SlidesGenerateFormProps> = ({ form }) 
     handleBlur,
     handleSubmit,
     setUploadContext,
+    generationModels,
   } = form;
 
   return (
     <div className="card">
       <form className="form" onSubmit={handleSubmit} noValidate>
+        {/* KI-Auswahl wie im Fragenformular (SCRUM-71) */}
+        <AiModelSelect
+          models={generationModels.models}
+          modelsLoading={generationModels.modelsLoading}
+          modelsError={generationModels.modelsError}
+          selectionError={generationModels.selectionError}
+          provider={formValues.provider}
+          model={formValues.model}
+          disabled={isSubmitting}
+          setProvider={generationModels.setProvider}
+          setModel={generationModels.setModel}
+          reloadModels={generationModels.reloadModels}
+          idPrefix="slides-"
+        />
+
         <div className="form-row">
           <label className="form-label" htmlFor="slides-topic">
             Thema *
@@ -164,7 +180,7 @@ export const SlidesGenerateForm: React.FC<SlidesGenerateFormProps> = ({ form }) 
         <button
           type="submit"
           className="primary-button form-submit-button"
-          disabled={isSubmitting || hasValidationErrors}
+          disabled={isSubmitting || hasValidationErrors || !generationModels.selectionValid}
           aria-busy={isSubmitting}
         >
           {isSubmitting ? (

@@ -1,0 +1,48 @@
+[
+  {
+    "id": "d866884c-0ace-565a-9a09-2e9259075537",
+    "status": "supported",
+    "evidence": [
+      "A process is an instance of a program in execution."
+    ],
+    "note": "The text provides this exact definition."
+  },
+  {
+    "id": "b6f2b10d-2c7d-5969-942f-c09b8e07b8e1",
+    "status": "supported",
+    "evidence": [
+      "Round Robin assigns each process a fixed time quantum and cycles through all ready processes in a circular order."
+    ],
+    "note": "The text explicitly describes Round Robin and its fixed time quantum."
+  },
+  {
+    "id": "0885eb91-9ddb-52a2-848f-c57f3d406d6c",
+    "status": "supported",
+    "evidence": [
+      "Virtual memory allows processes to use more memory than is physically available by using a portion of the hard disk as an extension of RAM."
+    ],
+    "note": "The statement is directly confirmed by the text."
+  },
+  {
+    "id": "e0fe5c35-f4fa-5054-b970-f93dc96c8e00",
+    "status": "partially_supported",
+    "evidence": [
+      "Four necessary conditions for deadlock are mutual exclusion, hold and wait, no preemption, and circular wait."
+    ],
+    "note": "The text lists all four conditions. The question includes 'Starvation' as an option which is not mentioned in the text as a deadlock condition, but whether it is incorrect cannot be determined from the text alone."
+  },
+  {
+    "id": "b6dc1b09-6b68-5bb1-842b-4bbae348d389",
+    "status": "partially_supported",
+    "evidence": [
+      "The Translation Lookaside Buffer (TLB) is a small, fast cache that stores recent virtual-to-physical address translations"
+    ],
+    "note": "The text defines what TLB is and spells out the abbreviation, but the question only asks for the abbreviation. The answer is supported, but the question format (SHORT_ANSWER) expects more context than what the text directly provides."
+  },
+  {
+    "id": "59f7e7cd-43ec-5b3a-9200-ff2911faefd9",
+    "status": "not_supported",
+    "evidence": [],
+    "note": "The text does not mention any maximum number of threads that an operating system can create."
+  }
+]

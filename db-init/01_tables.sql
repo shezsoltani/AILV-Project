@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS generated_questions (
     correct_indices JSONB,
     answer TEXT,                  -- for SHORT_ANSWER: correct answer
     rationale TEXT,
+    fact_check JSONB,             -- optionales Fact-Checking-Ergebnis (SCRUM-63)
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now()
     );
 
@@ -71,6 +72,7 @@ CREATE TABLE IF NOT EXISTS questions (
     correct_indices JSONB,
     answer TEXT,                        -- for SHORT_ANSWER: correct answer
     rationale TEXT,
+    fact_check JSONB,                   -- optionales Fact-Checking-Ergebnis (SCRUM-63)
     created_at TIMESTAMP WITH TIME ZONE DEFAULT now()
     );
 

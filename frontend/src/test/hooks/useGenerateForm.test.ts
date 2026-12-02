@@ -1,7 +1,23 @@
-import { renderHook, act } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { renderHook, act, waitFor } from '@testing-library/react';
+import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { useGenerateForm } from '../../hooks/questions/useGenerateForm';
 import { DEFAULT_FORM_VALUES } from '../../constants/formConstants';
+
+const mockGetGenerationModels = vi.hoisted(() => vi.fn());
+
+vi.mock('../../services/generationModelsApi', () => ({
+  getGenerationModels: mockGetGenerationModels,
+}));
+
+const MODELS = [
+  { provider: 'openai', model: 'gpt-4o', available: true, reason: null },
+  { provider: 'ollama', model: 'qwen3:8b', available: true, reason: null },
+];
+
+beforeEach(() => {
+  mockGetGenerationModels.mockReset();
+  mockGetGenerationModels.mockResolvedValue({ models: MODELS });
+});
 
 vi.mock('../../services/coursesApi', () => ({
   listCourses: vi.fn().mockResolvedValue([
@@ -46,5 +62,62 @@ describe('useGenerateForm Hook', () => {
     });
 
     expect(result.current.formValues.topic).toBe('Web Programmierung');
+  });
+});
+
+// KI-Auswahl nach dem Herausziehen in useGenerationModels (SCRUM-71): Verhalten wie vorher.
+describe('useGenerateForm – KI-Auswahl', () => {
+  it('wählt nach dem Laden OpenAI mit dem ersten verfügbaren Modell', async () => {
+    const { result } = renderHook(() => useGenerateForm({}));
+
+    await waitFor(() => expect(result.current.modelsLoading).toBe(false));
+    expect(result.current.formValues.provider).toBe('openai');
+    expect(result.current.formValues.model).toBe('gpt-4o');
+    expect(result.current.selectionValid).toBe(true);
+  });
+
+  it('wechselt zu Ollama und übernimmt dessen Modell', async () => {
+    const { result } = renderHook(() => useGenerateForm({}));
+    await waitFor(() => expect(result.current.modelsLoading).toBe(false));
+
+    act(() => result.current.setProvider('ollama'));
+
+    expect(result.current.formValues.provider).toBe('ollama');
+    expect(result.current.formValues.model).toBe('qwen3:8b');
+    expect(result.current.selectionError).toBeNull();
+  });
+
+  it('nennt den Grund, wenn Ollama nicht verfügbar ist, und sendet nicht ab', async () => {
+    mockGetGenerationModels.mockResolvedValue({
+      models: [
+        MODELS[0],
+        { provider: 'ollama', model: 'qwen3:8b', available: false, reason: 'Ollama ist nicht erreichbar.' },
+      ],
+    });
+    const onSubmit = vi.fn();
+    const { result } = renderHook(() => useGenerateForm({ onSubmit }));
+    await waitFor(() => expect(result.current.modelsLoading).toBe(false));
+
+    act(() => result.current.setProvider('ollama'));
+    expect(result.current.formValues.model).toBe('');
+    expect(result.current.selectionError).toBe('Ollama ist nicht erreichbar.');
+    expect(result.current.selectionValid).toBe(false);
+
+    act(() => {
+      result.current.handleInputChange({ target: { name: 'topic', value: 'Datenbanken' } } as any);
+    });
+    act(() => {
+      result.current.handleSubmit({ preventDefault: () => {} } as any);
+    });
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('meldet einen Ladefehler und blockiert die Auswahl', async () => {
+    mockGetGenerationModels.mockRejectedValue(new Error('offline'));
+    const { result } = renderHook(() => useGenerateForm({}));
+
+    await waitFor(() => expect(result.current.modelsLoading).toBe(false));
+    expect(result.current.modelsError).toMatch(/konnten nicht geladen werden/);
+    expect(result.current.selectionValid).toBe(false);
   });
 });

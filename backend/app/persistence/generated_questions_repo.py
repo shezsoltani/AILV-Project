@@ -1,12 +1,19 @@
-from sqlalchemy.orm import Session
+import copy
+from typing import Any, List, Optional
 from uuid import UUID
-from ..models.sql_models import GeneratedQuestion as ORMGeneratedQuestion
 
-from uuid import UUID
 from sqlalchemy.orm import Session
-from typing import List
 
 from ..models.sql_models import GeneratedQuestion as ORMGeneratedQuestion
+
+
+def _serialize_fact_check(value: Any) -> Optional[dict]:
+    """Normalisiert fact_check (dict, Pydantic-Modell oder None) für JSONB."""
+    if value is None:
+        return None
+    if hasattr(value, "model_dump"):
+        return value.model_dump(mode="json")
+    return copy.deepcopy(value)
 
 
 def store_generated_questions(
@@ -32,6 +39,7 @@ def store_generated_questions(
             correct_indices=q.get("correct_indices"),
             answer=q.get("answer"),
             rationale=q.get("rationale"),
+            fact_check=_serialize_fact_check(q.get("fact_check")),
         )
         objs.append(obj)
 

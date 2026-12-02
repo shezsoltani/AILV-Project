@@ -1,0 +1,48 @@
+[
+  {
+    "id": "ac87cfbd-1943-5817-8010-a815c4f97838",
+    "status": "supported",
+    "evidence": [
+      "beschreibt die Kommunikation in Netzwerken anhand von sieben Schichten"
+    ],
+    "note": "Der Text bestätigt sieben Schichten im OSI-Modell."
+  },
+  {
+    "id": "0d54f45a-936e-5584-86e8-66479c21728e",
+    "status": "supported",
+    "evidence": [
+      "TCP verwendet einen Drei-Wege-Handshake zum Verbindungsaufbau: Der Client sendet ein SYN-Paket, der Server antwortet mit SYN-ACK, und der Client bestätigt mit ACK."
+    ],
+    "note": "Der Drei-Wege-Handshake wird im Text detailliert beschrieben."
+  },
+  {
+    "id": "c357af73-61a0-5cdf-b4be-9e098dcba206",
+    "status": "supported",
+    "evidence": [
+      "Das Domain Name System (DNS) übersetzt menschenlesbare Domainnamen in IP-Adressen."
+    ],
+    "note": "Die Funktion von DNS wird im Text wörtlich genannt."
+  },
+  {
+    "id": "824f4786-8c56-50de-bcb0-fd12a4cfeec7",
+    "status": "partially_supported",
+    "evidence": [
+      "dynamisches Routing Protokolle wie OSPF (Open Shortest Path First) oder BGP (Border Gateway Protocol) nutzt"
+    ],
+    "note": "OSPF und BGP werden im Text als Beispiele für dynamische Routing-Protokolle genannt. FTP und SMTP werden im Text nicht erwähnt, daher kann nur bestätigt werden, dass OSPF und BGP korrekte Antworten sind, nicht aber dass FTP und SMTP falsch wären."
+  },
+  {
+    "id": "604ca5a5-f93e-53ba-b761-dbcc8e247a91",
+    "status": "supported",
+    "evidence": [
+      "IPv4 verwendet 32-Bit-Adressen"
+    ],
+    "note": "Der 32-Bit-Adressraum von IPv4 wird im Text bestätigt."
+  },
+  {
+    "id": "5a3445ad-00c3-54c9-add1-bd635d59e25d",
+    "status": "not_supported",
+    "evidence": [],
+    "note": "Der Text enthält keine Informationen über Cat-6-Kabel oder deren Übertragungsraten."
+  }
+]

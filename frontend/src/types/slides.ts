@@ -1,4 +1,5 @@
 import type { Language } from './generate';
+import type { GenerationProvider } from '../services/generationModelsApi';
 
 export interface SlidesGenerateRequest {
   topic: string;
@@ -7,6 +8,9 @@ export interface SlidesGenerateRequest {
   contextText?: string;
   uploadContext?: string;
   customPrompts?: Record<string, string>;
+  // KI-Auswahl (SCRUM-71). Ohne Angabe nutzt das Backend OpenAI mit dem Standardmodell.
+  provider?: GenerationProvider;
+  model?: string;
 }
 
 export interface SlidesGenerateResponse {

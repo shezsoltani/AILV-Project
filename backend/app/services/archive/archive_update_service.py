@@ -1,7 +1,11 @@
 from sqlalchemy.orm import Session
 
 from ...models.archive_models import ArchiveQuestionsResponse, ArchiveQuestionUpdate
-from ...models.generate_models import GeneratedQuestion
+from ...models.generate_models import (
+    FACT_CHECK_CONTENT_FIELDS,
+    GeneratedQuestion,
+    manual_edit_fact_check,
+)
 from ...models.sql_models import GenerationRequest
 from ...core.exceptions import ArchiveNotFoundError, ArchiveServiceError
 from ...persistence.archive_repo import get_questions_by_request_id, update_archive_questions
@@ -110,6 +114,16 @@ def update_questions_for_request(
             if u.rationale is not None:
                 update_dict["rationale"] = u.rationale
 
+            # Regel aus SCRUM-13 / SCRUM-63: Werden inhaltliche Felder einer bereits
+            # geprueften Frage geaendert, verfaellt der Pruefbeleg -> Status not_checked.
+            if getattr(existing, "fact_check", None) is not None:
+                content_changed = any(
+                    field in update_dict and update_dict[field] != getattr(existing, field, None)
+                    for field in FACT_CHECK_CONTENT_FIELDS
+                )
+                if content_changed:
+                    update_dict["fact_check"] = manual_edit_fact_check()
+
             questions_to_update.append((existing, update_dict))
 
         try:
@@ -136,6 +150,7 @@ def update_questions_for_request(
                 answer=q.answer,
                 rationale=q.rationale,
                 course_ids=courses_map.get(q.id, []),
+                fact_check=getattr(q, "fact_check", None),
             )
             for q in updated_questions
         ]

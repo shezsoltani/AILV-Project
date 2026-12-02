@@ -7,7 +7,7 @@ from typing import List, Literal, Optional
 from datetime import datetime
 
 from .finalization_models import FinalQuestion
-from .generate_models import GeneratedQuestion
+from .generate_models import FactCheckResult, GeneratedQuestion
 
 
 class DuplicateOf(BaseModel):

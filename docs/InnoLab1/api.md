@@ -123,12 +123,41 @@ Startet die 3-Stage-Pipeline zur Fragegenerierung.
       "choices": ["A", "B", "C", "D"],
       "correct_index": 1,
       "answer": null,
-      "rationale": "string"
+      "rationale": "string",
+      "course_ids": [],
+      "fact_check": {
+        "status": "supported",
+        "evidence": ["Wörtliches Zitat aus den Unterlagen."],
+        "note": "Kurze Begründung in einem Satz."
+      }
     }
   ],
   "note": "string"
 }
 ```
+
+### Prüfergebnisse / Fact-Checking (`fact_check`, SCRUM-63)
+
+Jede Frage im Ergebnis eines Generierungsjobs (`GET /api/jobs/{id}` unter `result_data.questions`) und im Archiv (`GET /api/archive/{request_id}/questions` sowie Antwort von `PUT /api/archive/{request_id}/questions`) enthält das optionale Feld `fact_check`:
+
+```json
+{
+  "status": "supported | partially_supported | not_supported | not_checked",
+  "evidence": ["Wörtliches Zitat aus den Unterlagen"],
+  "note": "Kurze Begründung in einem Satz"
+}
+```
+
+| Fall | Wert von `fact_check` |
+|------|-----------------------|
+| Generierung mit Kontext (`context_text` oder `upload_context`) | Prüfergebnis mit `status`, `evidence` und `note` |
+| Generierung ohne Kontext (oder ältere Bestandsfragen) | `null` |
+| `POST /api/finalize` ohne inhaltliche Änderung | Prüfergebnis wird 1:1 vom Entwurf ins Archiv übernommen |
+| Inhaltliche Bearbeitung vor `POST /api/finalize` oder per `PUT /api/archive/{request_id}/questions` (Änderung an `stem`/`question`, `choices`, `correct_index`, `correct_indices`, `answer` oder `rationale`) bei bereits geprüfter Frage | Automatisch zurückgesetzt auf `{"status": "not_checked", "evidence": [], "note": "Frage wurde manuell nachbearbeitet. Bitte erneut prüfen."}` |
+| Änderung nur an `difficulty` oder unveränderte Frage | Bestehendes Prüfergebnis bleibt unverändert erhalten |
+| Bearbeitung einer ungeprüften Frage (`fact_check = null`) | Bleibt `null` |
+
+Exporte (PDF, Moodle) ignorieren `fact_check` und bleiben unverändert. Details zu Ablauf und Validierung stehen in `docs/InnoLab1/fact-checking.md`.
 
 ### POST /api/finalize
 
@@ -424,7 +453,8 @@ Authorization: Bearer eyJ...
       "correct_indices": null,
       "answer": null,
       "rationale": "Der Rang entspricht der Dimension des von den Spaltenvektoren aufgespannten Vektorraums.",
-      "course_ids": ["3f2b8c1e-0a6d-4c52-9f0e-1d7a5b9c2e41"]
+      "course_ids": ["3f2b8c1e-0a6d-4c52-9f0e-1d7a5b9c2e41"],
+      "fact_check": null
     }
   ]
 }
@@ -590,6 +620,26 @@ Startet die 3-Stage-Pipeline zur Foliengenerierung.
 | `slide_count` | `integer` | ja | Anzahl der gewünschten Folien |
 | `context_text` | `string` | nein | Freitext als zusätzlicher Kontext |
 | `upload_context` | `string` | nein | Aus PDF extrahierter Text |
+| `provider` | `"openai"` \| `"ollama"` | nein | KI-Anbieter (Standard: `"openai"`). Seit SCRUM-70 wie bei `POST /api/generate` |
+| `model` | `string` | nein | Modell des Anbieters. Ohne Angabe nimmt der Server das erste freigegebene Modell (OpenAI: `OPENAI_MODEL_NAME`, Ollama: erster Eintrag in `OLLAMA_MODELS`) |
+
+**KI-Auswahl (SCRUM-70):**
+
+- Welche Anbieter und Modelle freigegeben sind, liefert `GET /api/generation/models`. Es gelten dieselben Regeln wie bei den Fragen.
+- Die Auswahl wird vor dem Jobstart geprüft. Ein nicht freigegebener Anbieter, ein nicht freigegebenes Modell oder Ollama bei `OLLAMA_ENABLED=false` ergibt HTTP 422, und es startet kein Job:
+  `{"detail": "Dieses Modell ist auf diesem Server nicht freigegeben."}` bzw. `"Dieser KI-Anbieter ist auf diesem Server nicht freigegeben."`
+- Die geprüfte Auswahl wird mit dem Job gespeichert. Alle drei Stufen (Gliederung, Inhalt, Verbesserung) und alle Batches verwenden denselben Anbieter.
+- Anfragen ohne `provider` und `model` laufen unverändert über OpenAI.
+
+```json
+{
+  "topic": "Grundlagen relationaler Datenbanken",
+  "slide_count": 10,
+  "language": "de",
+  "provider": "ollama",
+  "model": "qwen3:8b"
+}
+```
 
 **Response:** `SlidesGenerateResponse`
 ```json

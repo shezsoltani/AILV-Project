@@ -2,9 +2,11 @@ from collections import deque
 from collections.abc import Iterable
 from copy import deepcopy
 from dataclasses import dataclass, field
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy.orm import Session
+
+from app.services.generation.stage_runner import StageResponse
 
 
 @dataclass(frozen=True)
@@ -47,4 +49,6 @@ class FakeStageRunner:
         response = self._responses.popleft()
         if isinstance(response, Exception):
             raise response
-        return response
+        if isinstance(response, StageResponse):
+            return response
+        return StageResponse(response, uuid4())

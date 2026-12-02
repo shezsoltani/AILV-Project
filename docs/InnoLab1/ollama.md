@@ -36,6 +36,7 @@ redet.
 | `backend/app/api/routes_generate.py` | Neuer Endpunkt `GET /api/generation/models`. |
 | `backend/app/config.py`, `.env`, `docker-compose.yml` | Neue Einstellungen `OLLAMA_*` (siehe unten). |
 | Frontend (`GenerateForm.tsx`, `useGenerateForm.ts`, `generationModelsApi.ts`, `questionsApi.ts`) | Auswahlfelder „KI-Anbieter“ und „Modell“; die Auswahl wird beim Generieren mitgeschickt. |
+| Frontend, gemeinsam für Fragen und Folien (SCRUM-71): `components/shared/AiModelSelect.tsx`, `hooks/shared/useGenerationModels.ts` | Die KI-Auswahl (Menü, Laden der Modelle, Regeln, „Verfügbarkeit erneut prüfen“) liegt an einer Stelle. Das Fragenformular und das Folienformular (`SlidesGenerateForm.tsx`, `useSlidesGenerateForm.ts`) verwenden sie; `slidesApi.ts` schickt `provider` und `model` an `POST /api/slides/generate`. Meldet das Backend HTTP 422 „… nicht freigegeben“, wird dieser Text angezeigt (`getGenerationErrorMessage`). |
 
 Das Backend läuft in Docker, Ollama direkt unter Windows. Aus dem Container ist
 der eigene Rechner deshalb unter `http://host.docker.internal:11434` erreichbar,
@@ -140,8 +141,8 @@ Sprint 5 (Genauigkeit, Antwortzeit, Fehlerrate, Kosten).
 
 ## Grenzen
 
-- Nur die **Fragengenerierung** nutzt Ollama. Die Foliengenerierung läuft
-  weiterhin über OpenAI.
+- Fragen- und Foliengenerierung können Ollama nutzen (Folien: Backend SCRUM-70,
+  Formular SCRUM-71).
 - Auf dem **FH-Server** ist Ollama nicht eingerichtet (`OLLAMA_ENABLED=false`).
 - Das Formular wählt zu Beginn immer OpenAI vor, auch wenn dafür kein Key
   hinterlegt ist und nur Ollama verfügbar wäre.
@@ -158,7 +159,18 @@ Die Backend-Tests laufen ohne echte KI-Aufrufe:
 docker compose -f backend/compose.test.yml run --rm tests -q
 ```
 
-Für die Auswahlfelder im Frontend gibt es noch keine eigenen Tests.
+Frontend-Tests für die Auswahl (ohne Backend, die Modellliste ist gemockt):
+
+- `frontend/src/test/hooks/useGenerateForm.test.ts`: Vorauswahl, Wechsel zu Ollama,
+  nicht verfügbares Ollama, Ladefehler im Fragenformular
+- `frontend/src/test/pages/SlidesGeneratePage.test.tsx`: Auswahl im Folienformular,
+  Übergabe an die API, gesperrte Generierung ohne verfügbares Modell,
+  „Verfügbarkeit erneut prüfen“, Ladefehler, Meldung bei HTTP 422
+- `frontend/src/test/services/slidesApi.test.ts`: `provider` und `model` in der Anfrage
+
+```powershell
+cd frontend; $env:VITE_API_BASE = "http://ailv-test.invalid"; npx vitest run
+```
 
 ## Fehler eingrenzen
 

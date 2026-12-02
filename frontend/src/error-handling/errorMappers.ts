@@ -92,3 +92,18 @@ export function getCourseErrorMessage(error: unknown): string {
 
   return getUserFriendlyMessage(error);
 }
+
+// Fehler beim Starten einer Generierung (Fragen oder Folien) verständlich machen.
+// Das Backend antwortet mit HTTP 422 und einem deutschen Text, wenn Anbieter oder Modell
+// auf dem Server nicht freigegeben sind (SCRUM-70/71). Diesen Text direkt anzeigen.
+export function getGenerationErrorMessage(error: unknown): string {
+  if (
+    error instanceof ApiError &&
+    error.statusCode === 422 &&
+    error.message.includes('nicht freigegeben')
+  ) {
+    return error.message;
+  }
+
+  return getUserFriendlyMessage(error);
+}
