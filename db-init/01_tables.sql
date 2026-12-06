@@ -144,6 +144,17 @@ CREATE TABLE IF NOT EXISTS slides (
 
 CREATE INDEX idx_slides_deck_id ON slides(deck_id);
 
+-- SLIDE_DECK_COURSES (Zuordnung Foliendeck <-> LV, N:M, optional, SCRUM-85)
+-- Loeschen einer LV oder eines Decks entfernt nur die Zuordnung, nie die andere Seite.
+CREATE TABLE IF NOT EXISTS slide_deck_courses (
+    deck_id UUID NOT NULL REFERENCES slide_decks(id) ON DELETE CASCADE,
+    course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now(),
+    PRIMARY KEY (deck_id, course_id)
+    );
+
+CREATE INDEX IF NOT EXISTS idx_slide_deck_courses_course_id ON slide_deck_courses (course_id);
+
 CREATE TABLE IF NOT EXISTS prompt_templates (
                                                 id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     stage VARCHAR(50) NOT NULL,          -- z.B. 'SKELETON', 'CONTENT', 'IMPROVE'

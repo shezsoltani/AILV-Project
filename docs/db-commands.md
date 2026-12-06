@@ -167,6 +167,8 @@ WHERE t.used = FALSE AND t.expires_at > NOW();
 |---|---|---|
 | 001 | `001_add_courses.up.sql` / `.down.sql` | Tabellen `courses` und `question_courses` (Lehrveranstaltungen, SCRUM-7) |
 | 002 | `002_add_fact_check.up.sql` / `.down.sql` | Spalte `fact_check JSONB` in `generated_questions` und `questions` (Fact-Checking, SCRUM-63) |
+| 003 | `003_fact_check_templates.up.sql` / `.down.sql` | Prompt-Vorlage `FACT_CHECK` (de, en) in `prompt_templates` (Fact-Checking, SCRUM-14) |
+| 006 | `006_slide_deck_courses.up.sql` / `.down.sql` | Tabelle `slide_deck_courses` (Foliendecks Lehrveranstaltungen zuordnen, SCRUM-85; setzt 001 voraus) |
 
 ### Ablauf (UP)
 

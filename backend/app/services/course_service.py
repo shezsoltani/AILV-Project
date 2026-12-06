@@ -17,12 +17,14 @@ from ..persistence import course_repo
 
 def list_courses(db: Session, user_id: UUID) -> List[CourseResponse]:
     rows = course_repo.get_courses_by_user(db, user_id)
+    deck_counts = course_repo.get_course_deck_counts(db, [course.id for course, _ in rows])
     return [
         CourseResponse(
             id=course.id,
             name=course.name,
             created_at=course.created_at,
             question_count=q_count,
+            deck_count=deck_counts.get(course.id, 0),
         )
         for course, q_count in rows
     ]
@@ -60,6 +62,7 @@ def get_course(db: Session, user_id: UUID, course_id: UUID) -> CourseResponse:
         name=course.name,
         created_at=course.created_at,
         question_count=question_count,
+        deck_count=course_repo.get_course_deck_counts(db, [course.id]).get(course.id, 0),
     )
 
 
@@ -89,6 +92,7 @@ def update_course(
         name=course.name,
         created_at=course.created_at,
         question_count=question_count,
+        deck_count=course_repo.get_course_deck_counts(db, [course.id]).get(course.id, 0),
     )
 
 
@@ -102,11 +106,12 @@ def delete_course(
             detail="Course not found",
         )
 
-    removed = course_repo.delete_course(db, course)
+    removed, removed_decks = course_repo.delete_course(db, course)
     return CourseDeleteResponse(
         success=True,
         course_id=course_id,
         removed_assignments=removed,
+        removed_deck_assignments=removed_decks,
     )
 
 

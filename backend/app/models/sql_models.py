@@ -115,6 +115,8 @@ class Course(Base):
     user = relationship("User")
     # Bewusst KEIN cascade="delete": Loeschen einer LV loescht nie Fragen, nur Zuordnungen.
     questions = relationship("Question", secondary="question_courses", back_populates="courses", passive_deletes=True)
+    # Ebenso fuer Foliendecks (SCRUM-85): Loeschen einer LV entfernt nur die Zuordnung.
+    slide_decks = relationship("SlideDeck", secondary="slide_deck_courses", back_populates="courses", passive_deletes=True)
 
     __table_args__ = (
         CheckConstraint("length(btrim(name)) > 0", name="chk_course_name_not_blank"),
@@ -159,6 +161,18 @@ class SlideDeck(Base):
 
     user = relationship("User")
     slides = relationship("Slide", back_populates="deck", cascade="all, delete-orphan", order_by="Slide.position")
+    # Optionale Zuordnung zu LVs (N:M, SCRUM-85), wie bei den Fragen.
+    courses = relationship("Course", secondary="slide_deck_courses", back_populates="slide_decks", passive_deletes=True)
+
+
+class SlideDeckCourse(Base):
+    """Zuordnung Foliendeck <-> LV. Primaerschluessel verhindert doppelte Zuordnungen."""
+    __tablename__ = "slide_deck_courses"
+    deck_id = Column(Uuid, ForeignKey("slide_decks.id", ondelete="CASCADE"), nullable=False)
+    course_id = Column(Uuid, ForeignKey("courses.id", ondelete="CASCADE"), nullable=False, index=True)
+    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+
+    __table_args__ = (PrimaryKeyConstraint("deck_id", "course_id"),)
 
 
 class Slide(Base):

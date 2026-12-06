@@ -239,7 +239,8 @@ Alle Endpunkte erfordern einen JWT als Bearer-Token. Es sind ausschließlich **e
 | `name` | `string` | Bezeichnung, 1–255 Zeichen nach dem Trimmen, eindeutig pro User (ohne Beachtung von Groß-/Kleinschreibung) |
 | `created_at` | `datetime` | Zeitstempel der Erstellung |
 | `question_count` | `integer` | Anzahl zugeordneter Fragen (in der LV-Listen-/Detailantwort) |
-| `course_ids` | `array<uuid>` | LV-IDs einer Frage (Antwortfeld in archivierten Fragen) |
+| `deck_count` | `integer` | Anzahl zugeordneter Foliendecks (in der LV-Listen-/Detailantwort, SCRUM-85) |
+| `course_ids` | `array<uuid>` | LV-IDs einer Frage bzw. eines Foliendecks (Antwortfeld im Fragen- und im Folienarchiv) |
 
 ### LVs verwalten
 
@@ -249,7 +250,7 @@ Alle Endpunkte erfordern einen JWT als Bearer-Token. Es sind ausschließlich **e
 | `POST`   | `/api/courses` | Neue LV anlegen |
 | `GET`    | `/api/courses/{course_id}` | Einzelne LV anzeigen |
 | `PUT` / `PATCH` | `/api/courses/{course_id}` | LV umbenennen |
-| `DELETE` | `/api/courses/{course_id}` | LV löschen (entfernt nur die Zuordnungen in `question_courses`, keine Fragen) |
+| `DELETE` | `/api/courses/{course_id}` | LV löschen (entfernt nur die Zuordnungen in `question_courses` und `slide_deck_courses`, keine Fragen und keine Decks) |
 
 #### Beispiel 1: LV anlegen
 ```http
@@ -335,9 +336,11 @@ Authorization: Bearer eyJ...
 {
   "success": true,
   "course_id": "3f2b8c1e-0a6d-4c52-9f0e-1d7a5b9c2e41",
-  "removed_assignments": 2
+  "removed_assignments": 2,
+  "removed_deck_assignments": 1
 }
 ```
+`removed_assignments` zählt die entfernten Zuordnungen zu Fragen, `removed_deck_assignments` die zu Foliendecks.
 
 ---
 
@@ -659,21 +662,26 @@ Startet die 3-Stage-Pipeline zur Foliengenerierung.
 
 ### POST /api/slides/finalize
 
-Speichert den generierten Foliensatz als Deck im Archiv. Der Name muss mindestens 3 Zeichen lang sein.
+Speichert den generierten Foliensatz als Deck im Archiv. Der Name muss mindestens 3 Zeichen lang sein. Optional lässt sich das Deck eigenen Lehrveranstaltungen zuordnen (`course_ids`, gleiche Regeln wie bei den Fragen).
 
 **Request Body:**
 ```json
 {
   "request_id": "uuid",
-  "name": "Mein Foliensatz"
+  "name": "Mein Foliensatz",
+  "course_ids": ["uuid-lv-1", "uuid-lv-2"]
 }
 ```
+
+- `course_ids` ist optional; fehlt das Feld oder ist die Liste leer, wird das Deck keiner LV zugeordnet (wie bisher). Doppelte IDs werden entfernt.
+- Unbekannte, gelöschte oder fremde LV: `404 {"detail": "Course not found"}`. Dann wird **nichts** gespeichert; die generierten Folien bleiben erhalten und das Speichern kann wiederholt werden.
 
 **Response:**
 ```json
 {
   "deck_id": "uuid",
-  "saved_slides_count": 12
+  "saved_slides_count": 12,
+  "course_ids": ["uuid-lv-1", "uuid-lv-2"]
 }
 ```
 
@@ -683,10 +691,39 @@ Speichert den generierten Foliensatz als Deck im Archiv. Der Name muss mindesten
 
 | Methode | Pfad | Beschreibung |
 |---------|------|--------------|
-| `GET`    | `/api/slides/archive` | Eigene Decks |
-| `GET`    | `/api/slides/archive/{deck_id}` | Deck-Detail mit allen Folien |
-| `PUT`    | `/api/slides/archive/{deck_id}` | Deck und Folien bearbeiten |
-| `DELETE` | `/api/slides/archive/{deck_id}` | Deck löschen |
+| `GET`    | `/api/slides/archive` | Eigene Decks, jeweils mit `course_ids`; optional gefiltert nach LV |
+| `GET`    | `/api/slides/archive/{deck_id}` | Deck-Detail mit allen Folien und `course_ids` |
+| `PUT`    | `/api/slides/archive/{deck_id}` | Deck und Folien bearbeiten (die LV-Zuordnung bleibt) |
+| `PUT` / `PATCH` | `/api/slides/archive/{deck_id}/courses` | LV-Zuordnung des Decks ersetzen (SCRUM-85) |
+| `DELETE` | `/api/slides/archive/{deck_id}` | Deck löschen (seine LV-Zuordnungen verschwinden, die LVs bleiben) |
+
+### Foliendecks Lehrveranstaltungen zuordnen (SCRUM-85)
+
+Gleiche Regeln wie bei den Fragen: keine, eine oder mehrere eigene LVs pro Deck; fremde oder unbekannte LVs und Decks ergeben `404`.
+
+**Filter in `GET /api/slides/archive`:**
+
+| Parameter | Beschreibung |
+|---|---|
+| `course_id` | Nur Decks, die mindestens einer der angegebenen LVs zugeordnet sind. Mehrfach möglich: `?course_id=A&course_id=B`. Unbekannte oder fremde LV: `404`. |
+| `unassigned=true` | Nur Decks ohne LV. |
+| beide zusammen | `422` |
+
+Ohne Parameter liefert der Endpunkt alle eigenen Decks wie bisher (neu ist nur das Feld `course_ids`).
+
+**Zuordnung ändern:**
+```http
+PUT /api/slides/archive/{deck_id}/courses
+Authorization: Bearer eyJ...
+Content-Type: application/json
+
+{ "course_ids": ["uuid-lv-1"] }
+```
+**Response `200 OK`:**
+```json
+{ "deck_id": "uuid", "course_ids": ["uuid-lv-1"] }
+```
+`{"course_ids": []}` entfernt alle Zuordnungen (Deck wieder ohne LV). Bei einer fremden LV bleibt die bisherige Zuordnung unverändert (`404 Course not found`); bei einem fremden Deck `404 Deck not found`.
 
 ---
 

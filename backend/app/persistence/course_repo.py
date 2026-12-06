@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from ..models.sql_models import Course, GenerationRequest, Question, QuestionCourse
+from ..models.sql_models import Course, GenerationRequest, Question, QuestionCourse, SlideDeckCourse
 
 
 def get_courses_by_user(db: Session, user_id: UUID) -> List[tuple[Course, int]]:
@@ -68,16 +68,31 @@ def update_course(db: Session, course: Course, name: str) -> Course:
     return course
 
 
-def delete_course(db: Session, course: Course) -> int:
+def get_course_deck_counts(db: Session, course_ids: List[UUID]) -> Dict[UUID, int]:
+    """Anzahl zugeordneter Foliendecks pro LV (SCRUM-85)."""
+    if not course_ids:
+        return {}
+    rows = (
+        db.query(SlideDeckCourse.course_id, func.count(SlideDeckCourse.deck_id))
+        .filter(SlideDeckCourse.course_id.in_(course_ids))
+        .group_by(SlideDeckCourse.course_id)
+        .all()
+    )
+    return {course_id: count for course_id, count in rows}
+
+
+def delete_course(db: Session, course: Course) -> tuple[int, int]:
+    """Löscht die LV. Gibt die Anzahl entfernter Zuordnungen zu Fragen und zu Decks zurück."""
     removed_assignments = (
         db.query(func.count(QuestionCourse.question_id))
         .filter(QuestionCourse.course_id == course.id)
         .scalar()
         or 0
     )
+    removed_deck_assignments = get_course_deck_counts(db, [course.id]).get(course.id, 0)
     db.delete(course)
     db.commit()
-    return removed_assignments
+    return removed_assignments, removed_deck_assignments
 
 
 def get_courses_by_ids_and_user(

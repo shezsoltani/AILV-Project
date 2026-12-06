@@ -35,12 +35,14 @@ class CourseResponse(BaseModel):
     name: str
     created_at: datetime
     question_count: int = 0
+    deck_count: int = 0  # zugeordnete Foliendecks (SCRUM-85)
 
 
 class CourseDeleteResponse(BaseModel):
     success: bool
     course_id: UUID
-    removed_assignments: int
+    removed_assignments: int  # entfernte Zuordnungen zu Fragen
+    removed_deck_assignments: int = 0  # entfernte Zuordnungen zu Foliendecks (SCRUM-85)
 
 
 class QuestionCoursesAssignmentRequest(BaseModel):

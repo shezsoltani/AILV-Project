@@ -20,6 +20,8 @@ class DeckListItem(BaseModel):
     name: str
     created_at: datetime | None = None
     slide_count: int = 0
+    # Zugeordnete LVs (SCRUM-85); leer = keine LV / allgemein.
+    course_ids: list[UUID] = Field(default_factory=list)
 
 
 class DeckListResponse(BaseModel):
@@ -31,6 +33,7 @@ class DeckDetailResponse(BaseModel):
     request_id: UUID | None = None
     name: str
     created_at: datetime | None = None
+    course_ids: list[UUID] = Field(default_factory=list)
     slides: list[DeckSlideItem] = Field(default_factory=list)
 
 
@@ -48,3 +51,12 @@ class SlideUpdateItem(BaseModel):
 
 class DeckUpdateRequest(BaseModel):
     slides: list[SlideUpdateItem] = Field(default_factory=list)
+
+
+class DeckCoursesAssignmentRequest(BaseModel):
+    course_ids: list[UUID] = Field(default_factory=list, description="Liste von LV-IDs; leer = keine LV")
+
+
+class DeckCoursesAssignmentResponse(BaseModel):
+    deck_id: UUID
+    course_ids: list[UUID] = Field(default_factory=list)

@@ -229,6 +229,8 @@ Finalisierte Foliensammlung eines Users. Jedes Deck gehört einem User und verwe
 
 **Hauptfelder:** `id`, `request_id`, `user_id`, `name`, `created_at`
 
+Optional kann ein Deck einer oder mehreren Lehrveranstaltungen zugeordnet sein (Tabelle `slide_deck_courses`, siehe Abschnitt „Lehrveranstaltungen (LV) – Zuordnung von Fragen und Foliendecks“).
+
 ### slides
 
 Einzelne Folien eines finalisierten Decks. Enthält dieselben Inhaltsfelder wie `generated_slides`, aber ohne `stage` / `request_id` / `prompt_id` – stattdessen verknüpft über `deck_id`.
@@ -281,7 +283,7 @@ Gebräuchliche Variablen: `{{topic}}`, `{{slide_count}}`, `{{language}}`, `{{out
 
 Jedes Template enthält einen optionalen `{% if previous_error %}`-Block, der bei fehlgeschlagenen Validierungen im nächsten Versuch die Fehlermeldung (`{{previous_error}}`) und die Versuchsnummer (`{{attempt}}`) in den Prompt einspeist. So kann das LLM den Fehler gezielt korrigieren, statt denselben Output erneut zu produzieren.
 
-## Lehrveranstaltungen (LV) – Zuordnung von Fragen
+## Lehrveranstaltungen (LV) – Zuordnung von Fragen und Foliendecks
 
 > **Status: Grundsatzentscheidung von der Product Ownerin bestätigt (Datum: 01.11.2026).**
 > Beschlossen sind die drei Punkte aus Abschnitt 2 (N:M, Fragen ohne LV erlaubt, LV nur mit Bezeichnung). Alles unter „Noch offen“ (Abschnitt 8) ist weiterhin **nicht** beschlossen.
@@ -380,6 +382,18 @@ erDiagram
 | `created_at` | TIMESTAMPTZ | Default `now()` |
 
 Primärschlüssel: (`question_id`, `course_id`) – verhindert doppelte Zuordnung. Zusätzlicher Index auf `course_id` für die Filterung.
+
+#### slide_deck_courses
+
+Foliendecks lassen sich nach demselben Modell (Variante B, keine bis mehrere LVs) zuordnen (SCRUM-85).
+
+| Feld | Typ | Regel |
+|---|---|---|
+| `deck_id` | UUID NOT NULL | FK → `slide_decks(id)` `ON DELETE CASCADE` |
+| `course_id` | UUID NOT NULL | FK → `courses(id)` `ON DELETE CASCADE` |
+| `created_at` | TIMESTAMPTZ | Default `now()` |
+
+Primärschlüssel: (`deck_id`, `course_id`). Index `idx_slide_deck_courses_course_id` für den Filter „Decks einer LV“. LV löschen oder Deck löschen entfernt nur die Zuordnungszeilen, nie die jeweils andere Seite. Neue Installationen: `db-init/01_tables.sql` (nach der Tabelle `slides`); bestehende Datenbanken: `db-migrations/006_slide_deck_courses.up.sql` / `.down.sql`.
 
 ### 6. Regeln
 

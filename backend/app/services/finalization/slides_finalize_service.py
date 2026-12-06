@@ -10,6 +10,7 @@ from ...persistence.slides_draft_repo import (
 )
 from ...persistence.slides_repo import create_slide_deck
 from ...core.exceptions import FinalizeStateError
+from ..course_service import ensure_courses_belong_to_user
 
 
 def finalize_slides(
@@ -35,6 +36,10 @@ def finalize_slides(
     if not drafts:
         raise FinalizeStateError("No generated slides found for this request.")
 
+    # LV-Auswahl prüfen, bevor etwas gespeichert wird (SCRUM-85).
+    # Unbekannte, gelöschte oder fremde LV: 404, dann wird nichts gespeichert.
+    course_ids = ensure_courses_belong_to_user(db, user_id, req.course_ids)
+
     # Drafts in finale Tabellen übertragen
     slides_data = [
         {
@@ -53,6 +58,7 @@ def finalize_slides(
         name=req.name,
         slides_data=slides_data,
         request_id=req.request_id,
+        course_ids=course_ids,
     )
 
     # Drafts löschen — create_slide_deck hat bereits committed,
@@ -62,4 +68,5 @@ def finalize_slides(
     return FinalizeSlidesResponse(
         deck_id=deck.id,
         saved_slides_count=len(drafts),
+        course_ids=course_ids,
     )
