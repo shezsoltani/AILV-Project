@@ -2,7 +2,8 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from ..models.job_models import JOB_TYPE_EXTEND_QUESTIONS, JobStatusResponse
+from ..models.job_models import JOB_TYPE_EVALUATION, JOB_TYPE_EXTEND_QUESTIONS, JobStatusResponse
+from ..persistence.evaluation_repo import fail_unfinished_runs_for_job
 from ..persistence.job_repository import get_job, update_job
 from ..core.auth_utils import get_current_user
 from ..models.sql_models import User
@@ -79,6 +80,9 @@ def cancel_job(
         updated_job = fail_extension_job(db, request_id, current_user.id, job.id, **cancellation)
     else:
         updated_job = update_job(db, job.id, status="failed", **cancellation)
+        if job.job_type == JOB_TYPE_EVALUATION:
+            # Testlauf sofort als abgebrochen zeigen, auch wenn das Modell gerade noch antwortet.
+            fail_unfinished_runs_for_job(db, job.id)
 
     if not updated_job:
         raise HTTPException(status_code=404, detail="Job not found.")

@@ -774,6 +774,54 @@ Content-Type: application/json
 
 **Löschen:** `DELETE /api/evaluation/test-sets/{id}` antwortet mit `{"success": true, "test_set_id": "uuid", "removed_items": 2, "removed_runs": 0}`.
 
+## Evaluierung: Testläufe (SCRUM-73)
+
+Ein Testlauf lässt ein gewähltes Modell alle Fragen eines Test-Sets beantworten, misst die Antwortzeit und bewertet jede Antwort mit einem Übereinstimmungs-Score. Der Lauf läuft als Hintergrund-Job (`job_type` = `evaluation`).
+
+| Methode | Pfad | Beschreibung |
+|---------|------|--------------|
+| `POST`   | `/api/evaluation/test-sets/{id}/runs` | Testlauf starten (`201`); Body `{"provider": "ollama", "model": "qwen3:8b"}` |
+| `GET`    | `/api/evaluation/test-sets/{id}/runs` | Läufe des Test-Sets mit Kennzahlen, neueste zuerst |
+| `GET`    | `/api/evaluation/runs/{run_id}` | Ein Lauf mit allen Ergebnissen (nach Position der Frage) |
+| `GET`    | `/api/jobs/{job_id}` | Fortschritt: `progress`, `batch_current` von `batch_total` Fragen, `stage_label` |
+| `DELETE` | `/api/jobs/{job_id}` | Abbrechen; der Lauf wird sofort `failed`, bereits gespeicherte Ergebnisse bleiben |
+
+**Starten:** Anbieter und Modell werden wie bei Fragen und Folien geprüft (`422` bei nicht freigegebener Auswahl, bei OpenAI ohne API-Key auf dem Server und bei einem leeren Test-Set). Fremde oder unbekannte Test-Sets: `404`.
+
+**Response `201 Created`:**
+```json
+{ "run_id": "uuid", "job_id": "uuid", "status": "pending", "provider": "ollama", "model": "qwen3:8b", "item_count": 16 }
+```
+
+**Ablauf pro Frage:** Prompt-Vorlage `EVAL_ANSWER` in der Sprache des Test-Sets, mit Kontext falls vorhanden. Antwort holen, Dauer messen, Score berechnen, Ergebnis sofort speichern.
+- **Fehler bei einer Frage** (zum Beispiel eine Zeitüberschreitung): Die Antwort bleibt leer, die Meldung steht in `error`, und die nächste Frage wird bearbeitet.
+- **Embedding-Modell nicht erreichbar:** Die Antwort wird gespeichert, `score` bleibt `null`, in `error` steht „Bewertung nicht möglich: …“. Der Lauf geht weiter.
+- **Status:** Der Lauf ist `completed`, wenn alle Fragen bearbeitet sind. `failed` wird er nur bei einem Abbruch oder bei einem Fehler, der den ganzen Lauf betrifft (zum Beispiel wenn die Vorlage fehlt).
+
+**Score:** Modellantwort und erwartete Antwort werden mit `EVALUATION_EMBEDDING_MODEL` (Standard `nomic-embed-text`, über Ollama) in Vektoren umgewandelt.
+- Der Score ist die Kosinus-Ähnlichkeit (0 bis 1, auf 4 Stellen gerundet).
+- `matched` ist `true` ab `EVALUATION_MATCH_THRESHOLD` (Standard 0,80).
+- Es bewertet immer dasselbe lokale Modell, egal welches Modell geantwortet hat.
+- Voraussetzung ist einmalig `ollama pull nomic-embed-text`.
+
+**Grenze:** Der Score misst die Ähnlichkeit der Bedeutung, nicht die fachliche Richtigkeit. Im lokalen Versuch lagen themenfremde oder inhaltlich falsche Antworten bei 0,47–0,59. Eine Antwort mit falschen Zahlen zum richtigen Thema („64 Bit“ statt „32 Bit“) erreichte aber 0,985.
+
+**Lauf-Detail (`GET /api/evaluation/runs/{run_id}`), gekürzt:**
+```json
+{
+  "id": "uuid", "test_set_id": "uuid", "test_set_name": "Grundlagen Informatik (de)",
+  "provider": "ollama", "model": "qwen3:8b", "status": "completed",
+  "item_count": 16, "answered_count": 16, "error_count": 0, "scored_count": 16, "matched_count": 16,
+  "average_score": 0.9313, "average_duration_ms": 1071,
+  "match_threshold": 0.8, "embedding_model": "nomic-embed-text",
+  "results": [
+    { "id": "uuid", "item_id": "uuid", "position": 1, "question": "...", "expected_answer": "...",
+      "answer": "...", "score": 0.9748, "matched": true, "duration_ms": 8777, "error": null }
+  ]
+}
+```
+Die Liste (`GET …/runs`) enthält dieselben Kennzahlen ohne `results`. `match_threshold` und `embedding_model` sind die Werte zum Startzeitpunkt des Laufs.
+
 ---
 
 ## Upload

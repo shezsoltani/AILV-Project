@@ -6,6 +6,7 @@ import httpx
 from fastapi import HTTPException
 
 from ..config import settings
+from ..models.evaluation_models import EvaluationRunCreate
 from ..models.generate_models import GenerateRequest
 from ..models.slides_models import SlidesGenerateRequest
 from .llm_client import OpenAILLMProvider
@@ -13,8 +14,10 @@ from .llm_provider import LLMProvider
 from .ollama_provider import OllamaLLMProvider
 
 
-# Beide Anfragen haben die Felder provider und model; die Regeln sind für beide gleich.
-SelectionRequest = TypeVar("SelectionRequest", GenerateRequest, SlidesGenerateRequest)
+# Alle Anfragen haben die Felder provider und model; die Regeln sind für alle gleich.
+SelectionRequest = TypeVar(
+    "SelectionRequest", GenerateRequest, SlidesGenerateRequest, EvaluationRunCreate,
+)
 
 
 def resolve_selection(req: SelectionRequest) -> SelectionRequest:
@@ -30,7 +33,9 @@ def resolve_selection(req: SelectionRequest) -> SelectionRequest:
     return req.model_copy(update={"model": model})
 
 
-def create_provider(req: GenerateRequest | SlidesGenerateRequest) -> LLMProvider:
+def create_provider(
+    req: GenerateRequest | SlidesGenerateRequest | EvaluationRunCreate,
+) -> LLMProvider:
     selected = resolve_selection(req)
     if selected.provider == "ollama":
         return OllamaLLMProvider(

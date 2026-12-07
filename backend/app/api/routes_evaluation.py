@@ -1,11 +1,11 @@
 # backend/app/api/routes_evaluation.py
 # API-Endpunkte für Test-Sets und Testfragen der Evaluierung (SCRUM-19, Epic SCRUM-72).
-# Testläufe und Ergebnisse folgen in SCRUM-73.
+# Testläufe und Ergebnisse: SCRUM-73.
 
 from typing import List
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 from sqlalchemy.orm import Session
 
 from ..core.auth_utils import get_current_user
@@ -15,6 +15,10 @@ from ..models.evaluation_models import (
     EvaluationItemDeleteResponse,
     EvaluationItemResponse,
     EvaluationItemUpdate,
+    EvaluationRunCreate,
+    EvaluationRunCreateResponse,
+    EvaluationRunDetail,
+    EvaluationRunListItem,
     EvaluationTestSetCreate,
     EvaluationTestSetDeleteResponse,
     EvaluationTestSetDetail,
@@ -23,7 +27,8 @@ from ..models.evaluation_models import (
     EvaluationTestSetUpdate,
 )
 from ..models.sql_models import User
-from ..services.evaluation import test_set_service
+from ..services.evaluation import run_service, test_set_service
+from ..services.evaluation.run_service import run_evaluation_job
 
 router = APIRouter(prefix="/evaluation", tags=["Evaluation"])
 
@@ -129,3 +134,45 @@ def delete_item(
 ) -> EvaluationItemDeleteResponse:
     """Löscht eine Testfrage; die übrigen rücken in der Reihenfolge nach."""
     return test_set_service.delete_item(db, current_user.id, item_id)
+
+
+# ---------------------------------------------------------------------------
+# Testläufe (SCRUM-73)
+# ---------------------------------------------------------------------------
+
+@router.post(
+    "/test-sets/{test_set_id}/runs",
+    response_model=EvaluationRunCreateResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def start_run(
+    test_set_id: UUID,
+    payload: EvaluationRunCreate,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> EvaluationRunCreateResponse:
+    """Startet einen Testlauf im Hintergrund. Fortschritt und Abbruch über /api/jobs/{job_id}."""
+    created = run_service.start_run(db, current_user.id, test_set_id, payload)
+    background_tasks.add_task(run_evaluation_job, created.job_id, created.run_id, current_user.id)
+    return created
+
+
+@router.get("/test-sets/{test_set_id}/runs", response_model=List[EvaluationRunListItem])
+def list_runs(
+    test_set_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> List[EvaluationRunListItem]:
+    """Testläufe eines Test-Sets mit Kennzahlen (übereinstimmend, Durchschnittsscore), neueste zuerst."""
+    return run_service.list_runs(db, current_user.id, test_set_id)
+
+
+@router.get("/runs/{run_id}", response_model=EvaluationRunDetail)
+def get_run(
+    run_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> EvaluationRunDetail:
+    """Ein Testlauf mit allen Ergebnissen (nach Position der Frage)."""
+    return run_service.get_run(db, current_user.id, run_id)

@@ -2,13 +2,14 @@
 # Datenbankzugriffe für Test-Sets und Testfragen (SCRUM-19).
 # Eigentum wird hier immer über user_id geprüft; fremde Daten werden wie unbekannte behandelt.
 
+from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select, update
 from sqlalchemy.orm import Session
 
-from ..models.sql_models import EvaluationItem, EvaluationRun, EvaluationTestSet
+from ..models.sql_models import EvaluationItem, EvaluationResult, EvaluationRun, EvaluationTestSet
 
 
 # ---------------------------------------------------------------------------
@@ -197,3 +198,138 @@ def delete_item(db: Session, item: EvaluationItem) -> UUID:
     test_set.updated_at = func.now()
     db.commit()
     return test_set_id
+
+
+# ---------------------------------------------------------------------------
+# Testläufe und Ergebnisse (SCRUM-73)
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class RunStats:
+    answered_count: int = 0
+    error_count: int = 0
+    scored_count: int = 0
+    matched_count: int = 0
+    average_score: Optional[float] = None
+    average_duration_ms: Optional[int] = None
+
+
+def create_run(
+    db: Session, test_set_id: UUID, provider: str, model: str, job_id: UUID
+) -> EvaluationRun:
+    run = EvaluationRun(
+        test_set_id=test_set_id, provider=provider, model=model,
+        status="pending", job_id=job_id,
+    )
+    db.add(run)
+    db.commit()
+    db.refresh(run)
+    return run
+
+
+def get_run(db: Session, run_id: UUID) -> Optional[EvaluationRun]:
+    return db.scalars(select(EvaluationRun).where(EvaluationRun.id == run_id)).first()
+
+
+def get_run_by_id_and_user(
+    db: Session, run_id: UUID, user_id: UUID
+) -> Optional[EvaluationRun]:
+    return db.scalars(
+        select(EvaluationRun)
+        .join(EvaluationTestSet, EvaluationTestSet.id == EvaluationRun.test_set_id)
+        .where(EvaluationRun.id == run_id, EvaluationTestSet.user_id == user_id)
+    ).first()
+
+
+def get_runs_for_test_set(db: Session, test_set_id: UUID) -> List[EvaluationRun]:
+    return list(db.scalars(
+        select(EvaluationRun)
+        .where(EvaluationRun.test_set_id == test_set_id)
+        .order_by(EvaluationRun.created_at.desc(), EvaluationRun.id)
+    ).all())
+
+
+def get_run_stats(db: Session, run_ids: Sequence[UUID]) -> Dict[UUID, RunStats]:
+    """Kennzahlen pro Lauf in einer Abfrage (für Liste und Detail)."""
+    if not run_ids:
+        return {}
+    rows = db.execute(
+        select(
+            EvaluationResult.run_id,
+            func.count(EvaluationResult.answer),
+            func.count(case((EvaluationResult.answer.is_(None), 1))),
+            func.count(EvaluationResult.score),
+            func.count(case((EvaluationResult.matched.is_(True), 1))),
+            func.avg(EvaluationResult.score),
+            func.avg(EvaluationResult.duration_ms),
+        )
+        .where(EvaluationResult.run_id.in_(list(run_ids)))
+        .group_by(EvaluationResult.run_id)
+    ).all()
+    return {
+        run_id: RunStats(
+            answered_count=answered,
+            error_count=errors,
+            scored_count=scored,
+            matched_count=matched,
+            average_score=round(float(avg_score), 4) if avg_score is not None else None,
+            average_duration_ms=round(float(avg_duration)) if avg_duration is not None else None,
+        )
+        for run_id, answered, errors, scored, matched, avg_score, avg_duration in rows
+    }
+
+
+def get_results_with_items(
+    db: Session, run_id: UUID
+) -> List[tuple[EvaluationResult, EvaluationItem]]:
+    return list(db.execute(
+        select(EvaluationResult, EvaluationItem)
+        .join(EvaluationItem, EvaluationItem.id == EvaluationResult.item_id)
+        .where(EvaluationResult.run_id == run_id)
+        .order_by(EvaluationItem.position, EvaluationResult.created_at)
+    ).all())
+
+
+def add_result(
+    db: Session,
+    run_id: UUID,
+    item_id: UUID,
+    *,
+    answer: Optional[str],
+    score: Optional[float],
+    matched: bool,
+    duration_ms: Optional[int],
+    error: Optional[str],
+) -> EvaluationResult:
+    result = EvaluationResult(
+        run_id=run_id, item_id=item_id, answer=answer, score=score,
+        matched=matched, duration_ms=duration_ms, error=error,
+    )
+    db.add(result)
+    db.commit()
+    return result
+
+
+def set_run_status(
+    db: Session, run_id: UUID, status: str, *, finished: bool = False
+) -> None:
+    """Setzt den Status per UPDATE; ein inzwischen gelöschter Lauf wird still übergangen."""
+    values: dict = {"status": status}
+    if finished:
+        values["finished_at"] = func.now()
+    db.execute(update(EvaluationRun).where(EvaluationRun.id == run_id).values(**values))
+    db.commit()
+
+
+def fail_unfinished_runs_for_job(db: Session, job_id: UUID) -> int:
+    """Beim Abbrechen eines Jobs: noch offene Läufe sofort als failed markieren."""
+    result = db.execute(
+        update(EvaluationRun)
+        .where(
+            EvaluationRun.job_id == job_id,
+            EvaluationRun.status.in_(("pending", "running")),
+        )
+        .values(status="failed", finished_at=func.now())
+    )
+    db.commit()
+    return result.rowcount or 0

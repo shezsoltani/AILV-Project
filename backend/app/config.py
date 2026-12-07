@@ -2,6 +2,18 @@ import os
 from dataclasses import dataclass, field
 from typing import Optional
 
+def _threshold_from_env() -> float:
+    """EVALUATION_MATCH_THRESHOLD: Score ab dem eine Antwort als übereinstimmend gilt (0 bis 1)."""
+    raw = os.getenv("EVALUATION_MATCH_THRESHOLD", "").strip() or "0.80"
+    try:
+        value = float(raw)
+    except ValueError:
+        raise RuntimeError("EVALUATION_MATCH_THRESHOLD must be a number between 0 and 1") from None
+    if not 0.0 <= value <= 1.0:
+        raise RuntimeError("EVALUATION_MATCH_THRESHOLD must be a number between 0 and 1")
+    return value
+
+
 @dataclass
 class Settings:
     """Zentrale Konfiguration für die Anwendung."""
@@ -26,6 +38,10 @@ class Settings:
     ollama_base_url: str = "http://host.docker.internal:11434"
     ollama_models: tuple[str, ...] = ("qwen3:8b",)
     ollama_timeout_seconds: float = 120.0
+
+    # Evaluierung (SCRUM-73): Bewertung immer mit demselben lokalen Embedding-Modell über Ollama.
+    evaluation_embedding_model: str = "nomic-embed-text"
+    evaluation_match_threshold: float = 0.80
 
     frontend_base_url: str = "http://localhost:3000"
 
@@ -105,6 +121,10 @@ class Settings:
             ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434").rstrip("/"),
             ollama_models=tuple(m.strip() for m in os.getenv("OLLAMA_MODELS", "qwen3:8b").split(",") if m.strip()),
             ollama_timeout_seconds=float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "120")),
+            evaluation_embedding_model=(
+                os.getenv("EVALUATION_EMBEDDING_MODEL", "").strip() or "nomic-embed-text"
+            ),
+            evaluation_match_threshold=_threshold_from_env(),
         )
 
 # Zentrale Settings-Instanz, importierbar via: from app.config import settings

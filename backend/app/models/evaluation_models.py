@@ -159,3 +159,60 @@ class EvaluationTestSetDeleteResponse(BaseModel):
     test_set_id: UUID
     removed_items: int
     removed_runs: int
+
+
+# ---------------------------------------------------------------------------
+# Testläufe und Ergebnisse (SCRUM-73)
+# ---------------------------------------------------------------------------
+
+class EvaluationRunCreate(BaseModel):
+    """Start eines Testlaufs. Anbieter und Modell prüft resolve_selection wie bei Fragen und Folien."""
+    provider: str = Field("openai", description="KI-Anbieter: openai oder ollama")
+    model: Optional[str] = Field(None, description="Freigegebenes Modell; leer = Standardmodell des Anbieters")
+
+
+class EvaluationRunCreateResponse(BaseModel):
+    run_id: UUID
+    job_id: UUID
+    status: str
+    provider: str
+    model: str
+    item_count: int
+
+
+class EvaluationRunListItem(BaseModel):
+    id: UUID
+    test_set_id: UUID
+    provider: str
+    model: str
+    status: str
+    job_id: Optional[UUID] = None
+    created_at: datetime
+    finished_at: Optional[datetime] = None
+    item_count: int = 0          # Fragen im Test-Set
+    answered_count: int = 0      # Ergebnisse mit Antwort
+    error_count: int = 0         # Fragen mit Fehler (keine Antwort)
+    scored_count: int = 0        # Ergebnisse mit Score
+    matched_count: int = 0       # übereinstimmende Antworten
+    average_score: Optional[float] = None
+    average_duration_ms: Optional[int] = None
+
+
+class EvaluationResultItem(BaseModel):
+    id: UUID
+    item_id: UUID
+    position: int
+    question: str
+    expected_answer: str
+    answer: Optional[str] = None
+    score: Optional[float] = None
+    matched: bool = False
+    duration_ms: Optional[int] = None
+    error: Optional[str] = None
+
+
+class EvaluationRunDetail(EvaluationRunListItem):
+    test_set_name: str
+    match_threshold: float
+    embedding_model: str
+    results: List[EvaluationResultItem] = Field(default_factory=list)

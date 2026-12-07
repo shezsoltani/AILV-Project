@@ -506,6 +506,8 @@ Grundlage für die Evaluierung (Epic SCRUM-72): Test-Sets mit Fragen und erwarte
 
 **Löschen:** Test-Set löschen löscht Fragen, Läufe und Ergebnisse (`ON DELETE CASCADE`). Frage löschen löscht ihre Ergebnisse. Benutzer löschen löscht seine Test-Sets. Wird ein Job gelöscht, bleibt der Lauf erhalten (`job_id` wird `NULL`).
 
+`evaluation_runs` und `evaluation_results` befüllt der Testlauf (SCRUM-73, `backend/app/services/evaluation/run_service.py`). Die Prompt-Vorlage dafür ist `EVAL_ANSWER` in `prompt_templates` (`db-init/02_questions_templates.sql`, bestehende Datenbanken: `db-migrations/005_eval_answer_template.up.sql`).
+
 Die Höchstzahl von 100 Fragen pro Test-Set prüft der Service (`backend/app/services/evaluation/test_set_service.py`); die übrigen Regeln prüfen sowohl die API als auch die Datenbank (CHECK-Constraints).
 
 | Was | Wo |
