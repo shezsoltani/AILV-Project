@@ -107,3 +107,24 @@ export function getGenerationErrorMessage(error: unknown): string {
 
   return getUserFriendlyMessage(error);
 }
+
+// Fehler der Evaluierungs-Endpunkte (/api/evaluation, SCRUM-20) verständlich machen.
+// Deutsche 422-Texte des Backends (z. B. „Das Test-Set enthält keine Fragen.“ oder ein nicht
+// freigegebenes Modell) direkt anzeigen; englische Pydantic-Meldungen nicht.
+export function getEvaluationErrorMessage(error: unknown): string {
+  if (error instanceof ApiError && error.statusCode === 422) {
+    if (error.message.includes('at most')) {
+      return 'Ein Test-Set darf höchstens 100 Fragen enthalten.';
+    }
+    // Pydantic-Fehler kommen als Liste (code validation_error), eigene Texte als String.
+    if (error.code !== 'validation_error' && error.message) {
+      return error.message;
+    }
+  }
+
+  if (error instanceof ApiError && error.statusCode === 404) {
+    return 'Dieser Eintrag existiert nicht mehr. Bitte laden Sie die Seite neu.';
+  }
+
+  return getUserFriendlyMessage(error);
+}

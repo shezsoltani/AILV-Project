@@ -113,6 +113,16 @@ export const Layout: React.FC<LayoutProps> = ({ children }) => {
                   Lehrveranstaltungen
                 </NavLink>
               </li>
+              <li className="app-nav-item app-nav-item--link">
+                <NavLink
+                  to="/evaluation"
+                  className={function ({ isActive }) {
+                    return 'app-nav-link' + (isActive ? ' app-nav-link--active' : '');
+                  }}
+                >
+                  Evaluierung
+                </NavLink>
+              </li>
             </ul>
             <div className="app-auth-actions">
               {isAuthenticated ? (

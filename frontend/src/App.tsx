@@ -10,6 +10,9 @@ import { ArchivePage } from './pages/questions/ArchivePage';
 import { SlidesArchivePage } from './pages/slides/SlidesArchivePage';
 import { SlidesDeckDetailPage } from './pages/slides/SlidesDeckDetailPage';
 import { CoursesPage } from './pages/courses/CoursesPage';
+import { EvaluationPage } from './pages/evaluation/EvaluationPage';
+import { EvaluationTestSetPage } from './pages/evaluation/EvaluationTestSetPage';
+import { EvaluationRunPage } from './pages/evaluation/EvaluationRunPage';
 import { RegisterPage } from './pages/auth/RegisterPage';
 import { LoginPage } from './pages/auth/LoginPage';
 import { ChangePasswordPage } from './pages/auth/ChangePasswordPage';
@@ -68,6 +71,30 @@ export const App: React.FC = () => {
             element={
               <ProtectedRoute>
                 <CoursesPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/evaluation"
+            element={
+              <ProtectedRoute>
+                <EvaluationPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/evaluation/test-sets/:testSetId"
+            element={
+              <ProtectedRoute>
+                <EvaluationTestSetPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/evaluation/runs/:runId"
+            element={
+              <ProtectedRoute>
+                <EvaluationRunPage />
               </ProtectedRoute>
             }
           />

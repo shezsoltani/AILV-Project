@@ -822,6 +822,20 @@ Ein Testlauf lässt ein gewähltes Modell alle Fragen eines Test-Sets beantworte
 ```
 Die Liste (`GET …/runs`) enthält dieselben Kennzahlen ohne `results`. `match_threshold` und `embedding_model` sind die Werte zum Startzeitpunkt des Laufs.
 
+## Evaluierung: Oberfläche (SCRUM-20)
+
+Menüpunkt „Evaluierung“ (nur angemeldet). Die Seiten nutzen die Endpunkte oben.
+
+| Seite | Inhalt |
+|-------|--------|
+| `/evaluation` | Test-Sets mit Sprache und Anzahl der Fragen. Anlegen (Name, Sprache) oder JSON-Import im Format oben. Umbenennen im Dialog, Löschen mit Bestätigung (Fragen und Testläufe werden mitgelöscht). |
+| `/evaluation/test-sets/{id}` | Testlauf starten (KI-Auswahl wie bei Fragen und Folien), Fortschritt „x von N Fragen“, Abbrechen mit Bestätigung. Darunter die bisherigen Testläufe und die Testfragen (anlegen, bearbeiten, löschen; höchstens 100). |
+| `/evaluation/runs/{run_id}` | Zusammenfassung (Übereinstimmend, Ø Score mit Schwellwert, Ø Antwortzeit, Beantwortet), Hinweis zur Grenze des Scores, Ergebnisse pro Frage mit Filter „Nicht übereinstimmend“. Fehlende Antworten oder Scores werden mit Grund angezeigt. Ein laufender Lauf wird alle 3 Sekunden neu geladen. |
+
+- Der Fortschritt eines Testlaufs wird über `GET /api/jobs/{job_id}` alle 2 Sekunden abgefragt, unabhängig von der Fortschrittsanzeige für Fragen und Folien. Läuft beim Öffnen der Seite noch ein Lauf, wird er wieder angezeigt.
+- Die JSON-Datei wird schon im Browser geprüft (höchstens 2 MB, 1 bis 100 Fragen, Pflichtfelder). Fehler nennen die betroffene Frage.
+- Auf dem Handy werden die Tabellen als Karten angezeigt.
+
 ---
 
 ## Upload
