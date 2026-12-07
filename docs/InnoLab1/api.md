@@ -727,6 +727,55 @@ Content-Type: application/json
 
 ---
 
+## Evaluierung: Test-Sets (SCRUM-19)
+
+Test-Sets sind Fragen mit erwarteter Antwort, mit denen Testläufe (SCRUM-73) ein Modell bewerten. Begriffe und Felder: Epic SCRUM-72. Jeder sieht und ändert nur eigene Test-Sets; fremde oder unbekannte IDs ergeben `404`.
+
+| Methode | Pfad | Beschreibung |
+|---------|------|--------------|
+| `GET`    | `/api/evaluation/test-sets` | Eigene Test-Sets mit `item_count`, neueste zuerst |
+| `POST`   | `/api/evaluation/test-sets` | Leeres Test-Set anlegen (`201`) |
+| `POST`   | `/api/evaluation/test-sets/import` | Test-Set samt Fragen aus JSON anlegen (`201`, Format wie SCRUM-74) |
+| `GET`    | `/api/evaluation/test-sets/{id}` | Test-Set mit allen Fragen (nach `position`) |
+| `PUT`    | `/api/evaluation/test-sets/{id}` | Umbenennen; `language` und `description` optional (fehlt ein Feld, bleibt es) |
+| `DELETE` | `/api/evaluation/test-sets/{id}` | Löschen samt Fragen, Testläufen und Ergebnissen |
+| `POST`   | `/api/evaluation/test-sets/{id}/items` | Frage am Ende anhängen (`201`) |
+| `PUT`    | `/api/evaluation/items/{item_id}` | Frage, erwartete Antwort und Kontext ändern |
+| `DELETE` | `/api/evaluation/items/{item_id}` | Frage löschen; die übrigen rücken nach (Positionen ohne Lücke) |
+
+**Prüfungen (`422`):** Name nicht leer (max. 255 Zeichen), `language` nur `de` oder `en` (Standard `de`), Frage und erwartete Antwort nicht leer, `context` höchstens 5000 Zeichen, höchstens 100 Fragen pro Test-Set. Leerzeichen am Rand werden entfernt; leerer Kontext oder leere Beschreibung wird zu `null`.
+
+**Import:**
+```http
+POST /api/evaluation/test-sets/import
+Authorization: Bearer eyJ...
+Content-Type: application/json
+
+{
+  "name": "Grundlagen KI",
+  "language": "de",
+  "description": "Erstes Test-Set",
+  "items": [
+    { "question": "Was ist Overfitting?", "expected_answer": "Das Modell lernt die Trainingsdaten zu genau.", "context": "..." },
+    { "question": "Was ist ein Neuron?", "expected_answer": "Eine Recheneinheit im Netz." }
+  ]
+}
+```
+1 bis 100 Fragen. Ist eine Frage ungültig, wird nichts gespeichert. Die Antwort entspricht `GET /api/evaluation/test-sets/{id}`:
+```json
+{
+  "id": "uuid", "name": "Grundlagen KI", "language": "de", "description": "Erstes Test-Set",
+  "item_count": 2, "created_at": "...", "updated_at": "...",
+  "items": [
+    { "id": "uuid", "test_set_id": "uuid", "position": 1, "question": "...", "expected_answer": "...", "context": "...", "created_at": "..." }
+  ]
+}
+```
+
+**Löschen:** `DELETE /api/evaluation/test-sets/{id}` antwortet mit `{"success": true, "test_set_id": "uuid", "removed_items": 2, "removed_runs": 0}`.
+
+---
+
 ## Upload
 
 ### POST /api/upload/pdf

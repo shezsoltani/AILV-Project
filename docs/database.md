@@ -492,3 +492,25 @@ Für das Fact-Checking generierter Fragen gegen bereitgestellte Unterlagen (Epic
   docker-compose exec -T db psql -U postgres -d aildb -v ON_ERROR_STOP=1 < db-migrations/002_add_fact_check.up.sql
   ```
   (Rücknahme analog mit `db-migrations/002_add_fact_check.down.sql`.)
+
+## Evaluierung mit Test-Sets (SCRUM-19)
+
+Grundlage für die Evaluierung (Epic SCRUM-72): Test-Sets mit Fragen und erwarteter Antwort, Testläufe eines Modells und die Ergebnisse pro Frage. Die Evaluierung ist unabhängig vom Fragenarchiv.
+
+| Tabelle | Inhalt | Wichtige Regeln |
+|---|---|---|
+| `evaluation_test_sets` | `id`, `user_id`, `name`, `language` (`de`/`en`), `description`, `created_at`, `updated_at` | Gehört genau einem Benutzer; Name nicht leer |
+| `evaluation_items` | `id`, `test_set_id`, `position`, `question`, `expected_answer`, `context`, `created_at` | Frage und Antwort nicht leer, `context` höchstens 5000 Zeichen, `position` ab 1 |
+| `evaluation_runs` | `id`, `test_set_id`, `provider`, `model`, `status`, `job_id`, `created_at`, `finished_at` | `status` in `pending`, `running`, `completed`, `failed`; befüllt SCRUM-73 |
+| `evaluation_results` | `id`, `run_id`, `item_id`, `answer`, `score`, `matched`, `duration_ms`, `error`, `created_at` | `score` leer oder 0 bis 1; ein Ergebnis pro Lauf und Frage |
+
+**Löschen:** Test-Set löschen löscht Fragen, Läufe und Ergebnisse (`ON DELETE CASCADE`). Frage löschen löscht ihre Ergebnisse. Benutzer löschen löscht seine Test-Sets. Wird ein Job gelöscht, bleibt der Lauf erhalten (`job_id` wird `NULL`).
+
+Die Höchstzahl von 100 Fragen pro Test-Set prüft der Service (`backend/app/services/evaluation/test_set_service.py`); die übrigen Regeln prüfen sowohl die API als auch die Datenbank (CHECK-Constraints).
+
+| Was | Wo |
+|---|---|
+| SQLAlchemy-Modelle `EvaluationTestSet`, `EvaluationItem`, `EvaluationRun`, `EvaluationResult` | `backend/app/models/sql_models.py` |
+| Neue Installation (leere DB) | `db-init/01_tables.sql` (am Ende, nach `jobs`) |
+| Bestehende Datenbanken | `db-migrations/004_add_evaluation.up.sql` / `.down.sql` |
+| API | `docs/InnoLab1/api.md`, Abschnitt „Evaluierung: Test-Sets“ |

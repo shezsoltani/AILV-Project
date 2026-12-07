@@ -1,5 +1,5 @@
 # app/models/sql_models.py
-from sqlalchemy import Column, String, Text, TIMESTAMP, func, Integer, ForeignKey, Boolean, Index, CheckConstraint, PrimaryKeyConstraint
+from sqlalchemy import Column, String, Text, TIMESTAMP, func, Integer, ForeignKey, Boolean, Index, CheckConstraint, PrimaryKeyConstraint, Float, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.types import Uuid
@@ -208,3 +208,103 @@ class Job(Base):
     updated_at = Column(TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now())
 
     user = relationship("User")
+
+
+# ---------------------------------------------------------------------------
+# Evaluierung (SCRUM-19, Epic SCRUM-72)
+# Loeschen eines Test-Sets loescht Fragen, Laeufe und Ergebnisse mit (ON DELETE CASCADE).
+# ---------------------------------------------------------------------------
+
+class EvaluationTestSet(Base):
+    """Test-Set: Fragen mit erwarteter Antwort. Gehoert genau einem Benutzer."""
+    __tablename__ = "evaluation_test_sets"
+    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id = Column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(255), nullable=False)
+    language = Column(String(8), nullable=False, server_default="de")
+    description = Column(Text, nullable=True)
+    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+    updated_at = Column(TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now())
+
+    user = relationship("User")
+    items = relationship(
+        "EvaluationItem", back_populates="test_set", order_by="EvaluationItem.position",
+        cascade="all, delete-orphan", passive_deletes=True,
+    )
+    runs = relationship(
+        "EvaluationRun", back_populates="test_set",
+        cascade="all, delete-orphan", passive_deletes=True,
+    )
+
+    __table_args__ = (
+        CheckConstraint("length(btrim(name)) > 0", name="chk_eval_test_set_name_not_blank"),
+        CheckConstraint("language IN ('de', 'en')", name="chk_eval_test_set_language"),
+    )
+
+
+class EvaluationItem(Base):
+    """Testfrage mit erwarteter Antwort und optionalem Kontext (max. 5000 Zeichen)."""
+    __tablename__ = "evaluation_items"
+    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
+    test_set_id = Column(Uuid, ForeignKey("evaluation_test_sets.id", ondelete="CASCADE"), nullable=False, index=True)
+    position = Column(Integer, nullable=False)
+    question = Column(Text, nullable=False)
+    expected_answer = Column(Text, nullable=False)
+    context = Column(Text, nullable=True)
+    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+
+    test_set = relationship("EvaluationTestSet", back_populates="items")
+
+    __table_args__ = (
+        CheckConstraint("length(btrim(question)) > 0", name="chk_eval_item_question_not_blank"),
+        CheckConstraint("length(btrim(expected_answer)) > 0", name="chk_eval_item_expected_not_blank"),
+        CheckConstraint("context IS NULL OR length(context) <= 5000", name="chk_eval_item_context_length"),
+        CheckConstraint("position >= 1", name="chk_eval_item_position"),
+    )
+
+
+class EvaluationRun(Base):
+    """Testlauf eines Modells ueber ein Test-Set (befuellt SCRUM-73)."""
+    __tablename__ = "evaluation_runs"
+    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
+    test_set_id = Column(Uuid, ForeignKey("evaluation_test_sets.id", ondelete="CASCADE"), nullable=False, index=True)
+    provider = Column(String(50), nullable=False)
+    model = Column(String(100), nullable=False)
+    status = Column(String(50), nullable=False, server_default="pending")
+    job_id = Column(Uuid, ForeignKey("jobs.id", ondelete="SET NULL"), nullable=True)
+    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+    finished_at = Column(TIMESTAMP(timezone=True), nullable=True)
+
+    test_set = relationship("EvaluationTestSet", back_populates="runs")
+    job = relationship("Job")
+    results = relationship(
+        "EvaluationResult", back_populates="run",
+        cascade="all, delete-orphan", passive_deletes=True,
+    )
+
+    __table_args__ = (
+        CheckConstraint("status IN ('pending', 'running', 'completed', 'failed')", name="chk_eval_run_status"),
+    )
+
+
+class EvaluationResult(Base):
+    """Ergebnis pro Testfrage und Lauf. score leer = konnte nicht bewertet werden."""
+    __tablename__ = "evaluation_results"
+    id = Column(Uuid, primary_key=True, default=uuid.uuid4)
+    run_id = Column(Uuid, ForeignKey("evaluation_runs.id", ondelete="CASCADE"), nullable=False)
+    item_id = Column(Uuid, ForeignKey("evaluation_items.id", ondelete="CASCADE"), nullable=False, index=True)
+    answer = Column(Text, nullable=True)
+    score = Column(Float, nullable=True)
+    matched = Column(Boolean, nullable=False, server_default="false")
+    duration_ms = Column(Integer, nullable=True)
+    error = Column(Text, nullable=True)
+    created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
+
+    run = relationship("EvaluationRun", back_populates="results")
+    item = relationship("EvaluationItem")
+
+    __table_args__ = (
+        CheckConstraint("score IS NULL OR (score >= 0 AND score <= 1)", name="chk_eval_result_score"),
+        CheckConstraint("duration_ms IS NULL OR duration_ms >= 0", name="chk_eval_result_duration"),
+        UniqueConstraint("run_id", "item_id", name="uq_eval_result_run_item"),
+    )
