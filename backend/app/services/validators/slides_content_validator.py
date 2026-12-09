@@ -1,5 +1,10 @@
 import math
 from ...core.exceptions import SlidesContentValidationError
+from ...models.slides_models import (
+    DEFAULT_CONTENT_MODE,
+    FREETEXT_MAX_WORDS,
+    FREETEXT_MIN_WORDS,
+)
 
 PLACEHOLDER_STRINGS = {"...", "placeholder", "tbd", "todo", "lorem ipsum"}
 
@@ -17,7 +22,42 @@ def _word_count(text: str) -> int:
     return len(text.strip().split())
 
 
-def validate_slides_content(data: list, outline: list) -> None:
+def validate_freetext_body(
+    body_text: object,
+    position: object,
+    error_cls: type[Exception] = SlidesContentValidationError,
+) -> int:
+    """Prüft body_text einer Inhaltsfolie und gibt die Wortanzahl zurück."""
+    if not isinstance(body_text, str) or not body_text.strip():
+        raise error_cls(
+            f"Content slide at position {position} needs a non-empty 'body_text' "
+            f"(continuous text of {FREETEXT_MIN_WORDS}-{FREETEXT_MAX_WORDS} words) in freetext mode."
+        )
+    if body_text.strip().lower() in PLACEHOLDER_STRINGS:
+        raise error_cls(
+            f"Slide at position {position}: 'body_text' looks like a placeholder: '{body_text}'."
+        )
+    words = _word_count(body_text)
+    if words < FREETEXT_MIN_WORDS:
+        raise error_cls(
+            f"Slide at position {position}: 'body_text' has only {words} word(s) "
+            f"(min. {FREETEXT_MIN_WORDS}). Write continuous text of "
+            f"{FREETEXT_MIN_WORDS}-{FREETEXT_MAX_WORDS} words."
+        )
+    if words > FREETEXT_MAX_WORDS:
+        raise error_cls(
+            f"Slide at position {position}: 'body_text' has {words} words "
+            f"(max. {FREETEXT_MAX_WORDS}). Shorten it to {FREETEXT_MIN_WORDS}-{FREETEXT_MAX_WORDS} words."
+        )
+    return words
+
+
+def validate_slides_content(
+    data: list,
+    outline: list,
+    content_mode: str = DEFAULT_CONTENT_MODE,
+) -> None:
+    freetext = content_mode == "freetext"
     if not isinstance(data, list):
         raise SlidesContentValidationError("Content must be a JSON array.")
 
@@ -69,7 +109,16 @@ def validate_slides_content(data: list, outline: list) -> None:
                 f"Item at position {position} has invalid 'bullets' (must be array)."
             )
 
-        min_b, max_b = BULLET_RULES[slide_type]
+        if freetext and slide_type == "content":
+            if len(bullets) > 0:
+                raise SlidesContentValidationError(
+                    f"Content slide at position {position} must have an empty 'bullets' "
+                    f"array in freetext mode; put the text into 'body_text'."
+                )
+            validate_freetext_body(item.get("body_text"), position)
+            min_b, max_b = 0, 0
+        else:
+            min_b, max_b = BULLET_RULES[slide_type]
         if not (min_b <= len(bullets) <= max_b):
             raise SlidesContentValidationError(
                 f"Slide at position {position} ('{slide_type}') must have "

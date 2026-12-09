@@ -8,6 +8,7 @@ from ...core.exceptions import LLMJSONError, SlidesContentValidationError
 from ..validators.slides_content_validator import validate_slides_content
 from .stage_runner import StageRunner, run_stage
 from ..llm_provider import LLMProvider
+from ...models.slides_models import DEFAULT_CONTENT_MODE
 
 
 async def generate_valid_slides_content(
@@ -20,9 +21,11 @@ async def generate_valid_slides_content(
     custom_prompt: Optional[str] = None,
     stage_runner: Optional[StageRunner] = None,
     llm_provider: Optional[LLMProvider] = None,
+    content_mode: str = DEFAULT_CONTENT_MODE,
 ) -> list[dict]:
     runner = run_stage if stage_runner is None else stage_runner
     context = dict(base_context)
+    context["content_mode"] = content_mode
     context["outline_data"] = json.dumps(outline, ensure_ascii=False, indent=2)
 
     last_error: Exception | None = None
@@ -40,7 +43,7 @@ async def generate_valid_slides_content(
 
         try:
             content = safe_parse_json(llm_response)
-            validate_slides_content(content, outline)
+            validate_slides_content(content, outline, content_mode)
             return content
 
         except (LLMJSONError, SlidesContentValidationError) as e:

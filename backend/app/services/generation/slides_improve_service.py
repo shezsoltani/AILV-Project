@@ -46,7 +46,7 @@ async def generate_valid_improved_slides(
 
         try:
             improved_slides = safe_parse_json(llm_response)
-            validate_slides_improve(improved_slides, content_slides)
+            validate_slides_improve(improved_slides, content_slides, content_mode)
             return improved_slides
         except (LLMJSONError, SlidesImproveValidationError) as e:
             last_error = e
