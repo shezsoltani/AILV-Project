@@ -15,6 +15,7 @@ from app.services.generation import (
     slides_improve_service,
     slides_outline_service,
 )
+from app.models.slides_models import FREETEXT_MAX_WORDS, FREETEXT_MIN_WORDS
 from fakes.fake_stage_runner import FakeStageRunner
 
 
@@ -77,7 +78,8 @@ CASES = [
     GenerationCase(
         "SLIDES_IMPROVE", slides_improve_service, "generate_valid_improved_slides",
         {"content_slides": SLIDES}, SLIDES,
-        {"language": "de", "slides_raw": as_json(SLIDES)},
+        {"language": "de", "slides_raw": as_json(SLIDES), "content_mode": "bullets",
+         "freetext_min_words": FREETEXT_MIN_WORDS, "freetext_max_words": FREETEXT_MAX_WORDS},
     ),
 ]
 

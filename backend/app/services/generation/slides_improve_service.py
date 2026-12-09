@@ -8,6 +8,7 @@ from ...core.exceptions import LLMJSONError, SlidesImproveValidationError
 from ..validators.slides_improve_validator import validate_slides_improve
 from .stage_runner import StageRunner, run_stage
 from ..llm_provider import LLMProvider
+from ...models.slides_models import DEFAULT_CONTENT_MODE, FREETEXT_MAX_WORDS, FREETEXT_MIN_WORDS
 
 
 async def generate_valid_improved_slides(
@@ -19,11 +20,15 @@ async def generate_valid_improved_slides(
     custom_prompt: Optional[str] = None,
     stage_runner: Optional[StageRunner] = None,
     llm_provider: Optional[LLMProvider] = None,
+    content_mode: str = DEFAULT_CONTENT_MODE,
 ) -> list[dict]:
     runner = run_stage if stage_runner is None else stage_runner
     context = {
         "language": language,
         "slides_raw": json.dumps(content_slides, ensure_ascii=False, indent=2),
+        "content_mode": content_mode,
+        "freetext_min_words": FREETEXT_MIN_WORDS,
+        "freetext_max_words": FREETEXT_MAX_WORDS,
     }
 
     last_error: Exception | None = None

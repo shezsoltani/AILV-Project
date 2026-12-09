@@ -97,3 +97,67 @@ class TestRenderTemplateSpecialContent:
         context_value = "Erste Zeile\nZweite Zeile"
         result = render_template("Kontext:\n{{ text }}", {"text": context_value})
         assert result == "Kontext:\nErste Zeile\nZweite Zeile"
+
+
+# --- Freitext-Modus: Slides-Templates aus db-init/03_slides_templates.sql -----------------
+
+import re
+from pathlib import Path
+
+from app.models.slides_models import FREETEXT_MAX_WORDS, FREETEXT_MIN_WORDS
+
+_SLIDES_SQL = Path(__file__).resolve().parents[3] / "db-init" / "03_slides_templates.sql"
+
+
+def _load_slides_templates() -> dict:
+    sql = _SLIDES_SQL.read_text(encoding="utf-8")
+    pattern = r"INSERT INTO prompt_templates \(stage, language, template\)\s*VALUES \(\s*'(\w+)',\s*'(\w+)',\s*\$\$(.*?)\$\$\s*\);"
+    return {(stage, lang): tpl.lstrip("\r\n") for stage, lang, tpl in re.findall(pattern, sql, re.S)}
+
+
+_SLIDES_TEMPLATES = _load_slides_templates()
+
+_BASE = {
+    "topic": "Photosynthese",
+    "slide_count": 6,
+    "language": "de",
+    "context_text": None,
+    "upload_context": None,
+    "outline_data": "[]",
+    "slides_raw": "[]",
+    "freetext_min_words": FREETEXT_MIN_WORDS,
+    "freetext_max_words": FREETEXT_MAX_WORDS,
+}
+
+
+@pytest.mark.parametrize("stage", ["SLIDES_CONTENT", "SLIDES_IMPROVE"])
+@pytest.mark.parametrize("lang", ["de", "en"])
+@pytest.mark.parametrize("mode", ["bullets", "freetext"])
+class TestSlidesTemplatesContentMode:
+
+    def test_renders_without_error(self, stage, lang, mode):
+        render_template(_SLIDES_TEMPLATES[(stage, lang)], {**_BASE, "language": lang, "content_mode": mode})
+
+    def test_freetext_instructions_only_in_freetext_mode(self, stage, lang, mode):
+        text = render_template(_SLIDES_TEMPLATES[(stage, lang)], {**_BASE, "language": lang, "content_mode": mode})
+        if mode == "freetext":
+            assert "body_text" in text
+            assert str(FREETEXT_MIN_WORDS) in text and str(FREETEXT_MAX_WORDS) in text
+        else:
+            assert "body_text" not in text
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_slides_content_freetext_requires_empty_bullets(lang):
+    text = render_template(_SLIDES_TEMPLATES[("SLIDES_CONTENT", lang)], {**_BASE, "language": lang, "content_mode": "freetext"})
+    assert '"bullets": []' in text
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+def test_slides_outline_has_no_content_mode(lang):
+    assert "content_mode" not in _SLIDES_TEMPLATES[("SLIDES_OUTLINE", lang)]
+
+
+def test_custom_prompt_without_content_mode_still_renders():
+    ctx = {**_BASE, "content_mode": "bullets"}
+    assert render_template("Thema {{ topic }}: {{ outline_data }}", ctx) == "Thema Photosynthese: []"
