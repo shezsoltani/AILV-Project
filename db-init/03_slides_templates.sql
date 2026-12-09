@@ -70,9 +70,17 @@ Strukturregeln:
 - Sprache aller Texte (Titel, Bullets und Examples): {{language}}
 - Übernimm position, slide_type und title exakt aus der Gliederung – ändere weder Reihenfolge noch Anzahl noch Typ der Folien.
 - slide_type "title": 1 bis 2 Bullets als kurzer Untertitel/Einleitung. Setze "examples": [].
-- slide_type "content": 3 bis 7 Bullets je Folie.
+{% if content_mode == "freetext" %}- slide_type "content": KEINE Bullets, sondern das Feld "body_text" mit zusammenhängendem Fließtext ({{ freetext_min_words }} bis {{ freetext_max_words }} Wörter je Folie). Setze "bullets": [].{% else %}- slide_type "content": 3 bis 7 Bullets je Folie.{% endif %}
 - slide_type "closing": 2 bis 4 Bullets mit Zusammenfassung, Ausblick oder Call-to-Action. Setze "examples": [].
 
+{% if content_mode == "freetext" %}Freitext-Modus – SEHR WICHTIG (nur für Folien mit slide_type "content"):
+- "body_text" ist zusammenhängender Fließtext aus vollständigen Sätzen, der das Thema der Folie erklärt (Definition, Zusammenhang, Wirkung, Beleg).
+- Umfang von "body_text": mindestens {{ freetext_min_words }} Wörter, höchstens {{ freetext_max_words }} Wörter.
+- Keine Aufzählungen, keine Nummerierung, keine Zeilenumbrüche mit Listenzeichen innerhalb von "body_text".
+- Das Feld "bullets" bleibt bei Inhaltsfolien ein leeres Array: "bullets": [].
+- Titelfolie und Abschlussfolie bleiben unverändert: Sie enthalten Bullets wie oben beschrieben und kein "body_text". Die folgenden Bullet-Regeln gelten nur für diese beiden Folien.
+
+{% endif -%}
 Bullet-Stil – SEHR WICHTIG:
 - Jeder Bullet ist ein vollständiger Aussagesatz mit konkretem Informationsgehalt: Definition, Mechanismus, Wirkung, Beleg oder konkreter Effekt.
 - KEINE bloßen Schlagwörter, Themenüberschriften oder Substantivketten.
@@ -116,6 +124,10 @@ Ausgabe-Hinweis:
 Antwortformat: JSON-Array mit Objekten der Form:
 { "position": 1, "slide_type": "content", "title": "Folientitel", "bullets": ["Bullet 1", "Bullet 2", "Bullet 3"], "examples": ["Konkretes Beispiel"] }
 
+{% if content_mode == "freetext" %}Antwortformat für Inhaltsfolien im Freitext-Modus:
+{ "position": 2, "slide_type": "content", "title": "Folientitel", "bullets": [], "body_text": "Zusammenhängender Fließtext in vollständigen Sätzen.", "examples": ["Konkretes Beispiel"] }
+
+{% endif -%}
 {% if previous_error is defined and previous_error %}
 FEEDBACK ZUM LETZTEN VERSUCH:
 
@@ -156,6 +168,13 @@ Optimierungsregeln:
 - Keine Platzhalter wie "Lorem Ipsum", "TODO", "…" oder leere Bullets.
 - Keine Meta-Kommentare über den Verbesserungsprozess oder das Modell.
 
+{% if content_mode == "freetext" %}Freitext-Modus (Folien mit slide_type "content"):
+- Diese Folien enthalten ihren Inhalt im Feld "body_text" als zusammenhängenden Fließtext, "bullets" ist ein leeres Array und bleibt leer.
+- Glätte "body_text" nur sprachlich (Grammatik, Satzübergänge, Lesefluss). Inhalt, Aussagen und Länge bleiben erhalten; der Umfang bleibt zwischen {{ freetext_min_words }} und {{ freetext_max_words }} Wörtern.
+- Keine neuen Fakten ergänzen, nichts zu Stichpunkten kürzen, keine Aufzählungen oder Nummerierungen einführen.
+- Titelfolie und Abschlussfolie bleiben unverändert (Bullets, kein "body_text"). Die Bullet-Regeln oben gelten nur für diese beiden Folien.
+
+{% endif -%}
 Beispiele (ausschließlich Stilreferenz – zeigen die Verbesserungsrichtung, NICHT inhaltlich übernehmen):
 
 VORHER – zu kurz oder als Schlagwort, verbessern:
@@ -173,6 +192,9 @@ Ausgabe-Hinweis:
 
 Antwortformat: gleiche Struktur wie die Eingabe – JSON-Array mit Objekten { "position", "slide_type", "title", "bullets", "examples" }.
 
+{% if content_mode == "freetext" %}Im Freitext-Modus enthält jedes Objekt einer Inhaltsfolie zusätzlich das Feld "body_text" (mit "bullets": []).
+
+{% endif -%}
 {% if previous_error is defined and previous_error %}
 FEEDBACK ZUM LETZTEN VERSUCH:
 
@@ -258,9 +280,17 @@ Structural rules:
 - Language of all texts (titles and bullets): {{language}}
 - Keep position, slide_type and title exactly as given in the outline – do not change the order, number or type of slides.
 - slide_type "title": 1 to 2 bullets as a short subtitle/intro. Set "examples": [].
-- slide_type "content": 3 to 7 bullets per slide.
+{% if content_mode == "freetext" %}- slide_type "content": NO bullets, but the field "body_text" containing continuous running text ({{ freetext_min_words }} to {{ freetext_max_words }} words per slide). Set "bullets": [].{% else %}- slide_type "content": 3 to 7 bullets per slide.{% endif %}
 - slide_type "closing": 2 to 4 bullets with summary, outlook or call-to-action. Set "examples": [].
 
+{% if content_mode == "freetext" %}Free-text mode – VERY IMPORTANT (only for slides with slide_type "content"):
+- "body_text" is continuous running text made of complete sentences that explains the topic of the slide (definition, connection, effect, evidence).
+- Length of "body_text": at least {{ freetext_min_words }} words, at most {{ freetext_max_words }} words.
+- No lists, no numbering, no line breaks with list symbols inside "body_text".
+- The field "bullets" stays an empty array for content slides: "bullets": [].
+- Title slide and closing slide remain unchanged: they contain bullets as described above and no "body_text". The following bullet rules apply to these two slides only.
+
+{% endif -%}
 Bullet style – VERY IMPORTANT:
 - Each bullet is a complete declarative statement with concrete informational content: definition, mechanism, effect, evidence or concrete consequence.
 - NO bare keywords, topic headings or noun chains.
@@ -304,6 +334,10 @@ Output guard:
 Response format: JSON array with objects of the form:
 { "position": 1, "slide_type": "content", "title": "Slide title", "bullets": ["Bullet 1", "Bullet 2", "Bullet 3"], "examples": ["Concrete example"] }
 
+{% if content_mode == "freetext" %}Response format for content slides in free-text mode:
+{ "position": 2, "slide_type": "content", "title": "Slide title", "bullets": [], "body_text": "Continuous running text in complete sentences.", "examples": ["Concrete example"] }
+
+{% endif -%}
 {% if previous_error is defined and previous_error %}
 FEEDBACK:
 
@@ -343,6 +377,13 @@ Optimization rules:
 - No placeholders such as "Lorem Ipsum", "TODO", "…" or empty bullets.
 - No meta-comments about the improvement process or the model.
 
+{% if content_mode == "freetext" %}Free-text mode (slides with slide_type "content"):
+- These slides hold their content in the field "body_text" as continuous running text; "bullets" is an empty array and stays empty.
+- Refine "body_text" purely linguistically (grammar, transitions, readability). Content, statements and length are preserved; the length stays between {{ freetext_min_words }} and {{ freetext_max_words }} words.
+- Do not add new facts, do not shorten into keyword lists, do not introduce lists or numbering.
+- Title slide and closing slide remain unchanged (bullets, no "body_text"). The bullet rules above apply to these two slides only.
+
+{% endif -%}
 Examples (style reference only – showing the direction of improvement, do NOT copy content):
 
 BEFORE – too short or keyword-only, to be improved:
@@ -360,6 +401,9 @@ Output guard:
 
 Response format: same structure as the input – JSON array with objects { "position", "slide_type", "title", "bullets", "examples" }.
 
+{% if content_mode == "freetext" %}In free-text mode every content slide object additionally contains the field "body_text" (with "bullets": []).
+
+{% endif -%}
 {% if previous_error is defined and previous_error %}
 FEEDBACK:
 

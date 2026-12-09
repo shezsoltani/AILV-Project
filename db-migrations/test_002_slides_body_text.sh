@@ -45,6 +45,8 @@ FROM generation_requests gr JOIN prompts p ON p.request_id=gr.id;
 INSERT INTO slide_decks (request_id,user_id,name) SELECT id,user_id,'Deck' FROM generation_requests;
 INSERT INTO slides (deck_id,position,slide_type,title,bullets)
 SELECT id,1,'content','Folie','["a","b"]'::jsonb FROM slide_decks;
+INSERT INTO prompt_templates (stage, language, template)
+SELECT s, l, 'alte Vorlage' FROM (VALUES ('SLIDES_CONTENT'),('SLIDES_IMPROVE')) a(s), (VALUES ('de'),('en')) b(l);
 SQL
 
 snapshot() {
@@ -65,6 +67,11 @@ $P -d "$OLD" -f db-migrations/002_slides_body_text.up.sql >/dev/null
 $P -d "$OLD" -f db-migrations/002_slides_body_text.up.sql >/dev/null
 ok "wiederholte Laeufe ohne Fehler"
 
+echo "== 3b. Prompt-Vorlagen =="
+[ "$($P -d "$OLD" -c "SELECT count(*) FROM prompt_templates WHERE template LIKE '%content_mode%'")" = 4 ] || fail "Vorlagen nicht aktualisiert"
+[ "$($P -d "$OLD" -c "SELECT count(*) FROM prompt_templates")" = 4 ] || fail "UPDATE hat Anzahl der Vorlagen veraendert"
+ok "SLIDES_CONTENT und SLIDES_IMPROVE (de/en) verwenden die neuen Vorlagen"
+
 echo "== 4. Speichern und Lesen =="
 $P -d "$OLD" -c "UPDATE slides SET body_text='Fliesstext'; UPDATE generated_slides SET body_text='Fliesstext'" >/dev/null
 [ "$($P -d "$OLD" -c "SELECT body_text FROM slides LIMIT 1")" = "Fliesstext" ] || fail "body_text nicht gespeichert"
@@ -79,6 +86,12 @@ cols() {
 }
 [ "$(cols "$NEW")" = "$(cols "$CMP")" ] || fail "Spaltenstruktur unterschiedlich"
 ok "Spaltenstruktur identisch"
+tr -d '\r' < db-init/03_slides_templates.sql | $P -d "$NEW" -f - >/dev/null
+tpl() {
+  $P -d "$1" -c "SELECT stage, language, md5(btrim(replace(template, E'\r', ''), E' \n')) FROM prompt_templates WHERE stage IN ('SLIDES_CONTENT','SLIDES_IMPROVE') ORDER BY 1,2"
+}
+[ "$(tpl "$NEW")" = "$(tpl "$OLD")" ] || fail "Vorlagen der Migration weichen von db-init ab"
+ok "Vorlagen identisch zu db-init/03_slides_templates.sql"
 
 echo "== 6. Ruecknahme (DOWN) =="
 $P -d "$OLD" -f db-migrations/002_slides_body_text.down.sql >/dev/null

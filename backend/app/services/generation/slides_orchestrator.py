@@ -2,7 +2,13 @@ from sqlalchemy.orm import Session
 from uuid import UUID
 from typing import Callable, Optional
 
-from ...models.slides_models import SlidesGenerateRequest, SlidesGenerateResponse, SlideDraft
+from ...models.slides_models import (
+    FREETEXT_MAX_WORDS,
+    FREETEXT_MIN_WORDS,
+    SlidesGenerateRequest,
+    SlidesGenerateResponse,
+    SlideDraft,
+)
 from .slides_outline_service import generate_valid_slides_outline
 from .slides_content_service import generate_valid_slides_content
 from .slides_improve_service import generate_valid_improved_slides
@@ -50,6 +56,9 @@ async def generate_slides(
         "language": req.language.value,
         "context_text": req.context_text,
         "upload_context": req.upload_context,
+        "content_mode": req.content_mode,
+        "freetext_min_words": FREETEXT_MIN_WORDS,
+        "freetext_max_words": FREETEXT_MAX_WORDS,
     }
 
     cp = custom_prompts or {}
@@ -87,6 +96,7 @@ async def generate_slides(
         request_id=db_req.id,
         language=req.language.value,
         content_slides=content,
+        content_mode=req.content_mode,
         max_attempts=3,
         custom_prompt=cp.get("SLIDES_IMPROVE"),
         stage_runner=stage_runner,

@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from ..models.slides_models import DEFAULT_CONTENT_MODE, FREETEXT_MAX_WORDS, FREETEXT_MIN_WORDS
 from ..models.prompt_models import PromptPreviewRequest, PromptPreviewResponse, RenderedPrompt
 from ..models.sql_models import User
 from ..core.auth_utils import get_current_user
@@ -56,11 +57,17 @@ def build_preview_context(stage: str, req: PromptPreviewRequest) -> dict:
                 "language": language,
                 "context_text": req.context_text,
                 "upload_context": req.upload_context,
+                "content_mode": DEFAULT_CONTENT_MODE,
+                "freetext_min_words": FREETEXT_MIN_WORDS,
+                "freetext_max_words": FREETEXT_MAX_WORDS,
             }
         if stage == "SLIDES_IMPROVE":
             return {
                 "slides_raw": "{{slides_raw}}",
                 "language": language,
+                "content_mode": DEFAULT_CONTENT_MODE,
+                "freetext_min_words": FREETEXT_MIN_WORDS,
+                "freetext_max_words": FREETEXT_MAX_WORDS,
             }
 
     return {}
