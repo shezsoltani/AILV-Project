@@ -73,7 +73,7 @@ CASES = [
     GenerationCase(
         "SLIDES_CONTENT", slides_content_service, "generate_valid_slides_content",
         {"outline": OUTLINE, "base_context": BASE_CONTEXT}, SLIDES,
-        {**BASE_CONTEXT, "outline_data": as_json(OUTLINE)},
+        {**BASE_CONTEXT, "content_mode": "bullets", "outline_data": as_json(OUTLINE)},
     ),
     GenerationCase(
         "SLIDES_IMPROVE", slides_improve_service, "generate_valid_improved_slides",
