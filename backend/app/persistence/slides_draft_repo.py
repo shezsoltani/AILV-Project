@@ -23,6 +23,7 @@ def store_generated_slides(
             slide_type=s.get("slide_type"),
             title=s.get("title"),
             bullets=s.get("bullets"),
+            body_text=s.get("body_text"),
             examples=s.get("examples", []),
         )
         objs.append(obj)
