@@ -40,6 +40,7 @@ class FakeGeneratedSlide:
     slide_type: Optional[str]
     title: Optional[str]
     bullets: list = field(default_factory=list)
+    body_text: Optional[str] = None
     examples: list = field(default_factory=list)
 
 
@@ -148,6 +149,7 @@ class FakeSlidesGenerationPersistence:
                 slide_type=s.get("slide_type"),
                 title=s.get("title"),
                 bullets=s.get("bullets") or [],
+                body_text=s.get("body_text"),
                 examples=s.get("examples") or [],
             )
             for s in slides

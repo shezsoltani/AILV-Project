@@ -141,3 +141,47 @@ async def test_failing_content_stage_stops_before_improve():
     ]
     progress.assert_progress([33])
     assert persistence.store_calls == []
+
+
+# ---------------------------------------------------------------------------
+# Freitext-Modus
+# ---------------------------------------------------------------------------
+
+def _freetext_slides(words: int = 50):
+    slides = copy.deepcopy(CONTENT)
+    for s in slides:
+        if s["slide_type"] == "content":
+            s["bullets"] = []
+            s["body_text"] = " ".join(f"wort{i}" for i in range(words))
+    return slides
+
+
+async def test_freetext_flow_returns_body_text():
+    content = _freetext_slides()
+    runner = FakeStageRunner([json.dumps(OUTLINE), json.dumps(content), json.dumps(content)])
+    persistence = FakeSlidesGenerationPersistence()
+
+    response = await slides_orchestrator.generate_slides(
+        make_request(content_mode="freetext"), db=None, user_id=uuid4(),
+        persistence=persistence, stage_runner=runner,
+    )
+
+    content_slides = [s for s in response.slides if s.slide_type == "content"]
+    assert content_slides and all(s.body_text for s in content_slides)
+    assert all(s.bullets == [] for s in content_slides)
+
+
+async def test_freetext_invalid_first_attempt_triggers_retry():
+    bad = _freetext_slides(5)
+    good = _freetext_slides()
+    runner = FakeStageRunner([json.dumps(OUTLINE), json.dumps(bad), json.dumps(good), json.dumps(good)])
+
+    response = await slides_orchestrator.generate_slides(
+        make_request(content_mode="freetext"), db=None, user_id=uuid4(),
+        persistence=FakeSlidesGenerationPersistence(), stage_runner=runner,
+    )
+
+    stages = [call.stage for call in runner.calls]
+    assert stages == ["SLIDES_OUTLINE", "SLIDES_CONTENT", "SLIDES_CONTENT", "SLIDES_IMPROVE"]
+    assert "body_text" in runner.calls[2].context["previous_error"]
+    assert response.slides[1].body_text == good[1]["body_text"]

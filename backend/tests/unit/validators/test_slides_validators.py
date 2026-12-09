@@ -342,3 +342,79 @@ class TestSlidesImproveValidator:
                 break
         with pytest.raises(SlidesImproveValidationError, match="examples"):
             validate_slides_improve(imp, orig)
+
+
+# ---------------------------------------------------------------------------
+# Freitext-Modus
+# ---------------------------------------------------------------------------
+
+def _body(words: int = 50) -> str:
+    return " ".join(f"wort{i}" for i in range(words))
+
+
+def _freetext_content(body_words: int = 50) -> list[dict]:
+    data = []
+    for item in _outline(3):
+        slide = dict(item)
+        if item["slide_type"] == "content":
+            slide.update(bullets=[], body_text=_body(body_words),
+                         examples=["Ein Beispiel aus der Praxis."])
+        elif item["slide_type"] == "title":
+            slide.update(bullets=["Willkommen zur Praesentation ueber dieses wichtige Thema"], examples=[])
+        else:
+            slide.update(bullets=["Vielen Dank fuer Ihre Aufmerksamkeit", "Fragen sind willkommen"], examples=[])
+        data.append(slide)
+    return data
+
+
+def test_freetext_content_valid():
+    validate_slides_content(_freetext_content(), _outline(3), "freetext")
+
+
+@pytest.mark.parametrize("mutate, fragment", [
+    (lambda s: s.pop("body_text"), "body_text"),
+    (lambda s: s.update(body_text="   "), "body_text"),
+    (lambda s: s.update(body_text=_body(10)), "min."),
+    (lambda s: s.update(body_text=_body(500)), "max."),
+    (lambda s: s.update(bullets=["Ein Stichpunkt mit genug Woertern fuer die Pruefung hier"]), "empty 'bullets'"),
+])
+def test_freetext_content_invalid(mutate, fragment):
+    data = _freetext_content()
+    mutate(data[1])
+    with pytest.raises(SlidesContentValidationError, match=fragment):
+        validate_slides_content(data, _outline(3), "freetext")
+
+
+def test_bullets_mode_unchanged_ignores_body_text_rules():
+    data = [dict(s) for s in _freetext_content()]
+    with pytest.raises(SlidesContentValidationError):
+        validate_slides_content(data, _outline(3))  # leere Bullets sind im Stichpunkt-Modus ungueltig
+
+
+def test_freetext_improve_valid():
+    old = _freetext_content(50)
+    new = _freetext_content(55)
+    validate_slides_improve(new, old, "freetext")
+
+
+def test_freetext_improve_missing_or_empty_body():
+    old = _freetext_content()
+    new = _freetext_content()
+    new[1]["body_text"] = ""
+    with pytest.raises(SlidesImproveValidationError, match="body_text"):
+        validate_slides_improve(new, old, "freetext")
+
+
+def test_freetext_improve_heavily_shortened():
+    old = _freetext_content(100)
+    new = _freetext_content(45)
+    with pytest.raises(SlidesImproveValidationError, match="shortened"):
+        validate_slides_improve(new, old, "freetext")
+
+
+def test_freetext_improve_rejects_bullets():
+    old = _freetext_content()
+    new = _freetext_content()
+    new[1]["bullets"] = ["Ein Stichpunkt mit genug Woertern fuer die Pruefung hier"]
+    with pytest.raises(SlidesImproveValidationError, match="bullets"):
+        validate_slides_improve(new, old, "freetext")

@@ -1,13 +1,23 @@
 from ...core.exceptions import SlidesImproveValidationError
+from ...models.slides_models import DEFAULT_CONTENT_MODE
 from .slides_content_validator import (
     MIN_BULLET_WORDS,
     _word_count,
+    validate_freetext_body,
 )
+
+FREETEXT_MIN_LENGTH_RATIO = 0.6
+FREETEXT_MAX_LENGTH_RATIO = 1.4
 
 PLACEHOLDER_STRINGS = {"...", "placeholder", "tbd", "todo", "lorem ipsum"}
 
 
-def validate_slides_improve(data: list, content_slides: list[dict]) -> None:
+def validate_slides_improve(
+    data: list,
+    content_slides: list[dict],
+    content_mode: str = DEFAULT_CONTENT_MODE,
+) -> None:
+    freetext = content_mode == "freetext"
     if not isinstance(data, list):
         raise SlidesImproveValidationError("Improved slides must be a JSON array.")
 
@@ -63,7 +73,36 @@ def validate_slides_improve(data: list, content_slides: list[dict]) -> None:
             )
 
         slide_type = new_item["slide_type"]
-        for j, bullet in enumerate(new_bullets):
+
+        if freetext and slide_type == "content":
+            if len(new_bullets) > 0:
+                raise SlidesImproveValidationError(
+                    f"Item {i} must keep 'bullets' empty in freetext mode; "
+                    f"the text belongs in 'body_text'."
+                )
+            new_words = validate_freetext_body(
+                new_item.get("body_text"), new_item["position"], SlidesImproveValidationError,
+            )
+            old_body = old_item.get("body_text")
+            if isinstance(old_body, str) and old_body.strip():
+                old_words = _word_count(old_body)
+                if new_words < old_words * FREETEXT_MIN_LENGTH_RATIO:
+                    raise SlidesImproveValidationError(
+                        f"Item {i}: 'body_text' was shortened too much "
+                        f"({old_words} -> {new_words} words). Keep the length roughly "
+                        f"the same (refine wording only)."
+                    )
+                if new_words > old_words * FREETEXT_MAX_LENGTH_RATIO:
+                    raise SlidesImproveValidationError(
+                        f"Item {i}: 'body_text' was extended too much "
+                        f"({old_words} -> {new_words} words). Keep the length roughly "
+                        f"the same (refine wording only)."
+                    )
+            continue_bullets = False
+        else:
+            continue_bullets = True
+
+        for j, bullet in enumerate(new_bullets if continue_bullets else []):
             if not isinstance(bullet, str) or not bullet.strip():
                 raise SlidesImproveValidationError(
                     f"Item {i}, bullet {j} is empty or invalid."

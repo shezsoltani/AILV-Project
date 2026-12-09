@@ -83,6 +83,7 @@ async def generate_slides(
         language=req.language.value,
         outline=outline,
         base_context=base_context,
+        content_mode=req.content_mode,
         max_attempts=3,
         custom_prompt=cp.get("SLIDES_CONTENT"),
         stage_runner=stage_runner,
@@ -126,6 +127,7 @@ async def generate_slides(
             slide_type=s.slide_type,
             title=s.title,
             bullets=s.bullets or [],
+            body_text=s.body_text,
             examples=s.examples or [],
         )
         for s in stored_slides
