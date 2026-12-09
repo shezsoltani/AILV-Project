@@ -142,6 +142,7 @@ class GeneratedSlide(Base):
     slide_type = Column(String(50), nullable=True)
     title = Column(Text, nullable=True)
     bullets = Column(JSONB, nullable=True)
+    body_text = Column(Text, nullable=True)
     examples = Column(JSONB, nullable=True, server_default="[]")
     created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
 
@@ -169,6 +170,7 @@ class Slide(Base):
     slide_type = Column(String(50), nullable=True)
     title = Column(Text, nullable=True)
     bullets = Column(JSONB, nullable=True)
+    body_text = Column(Text, nullable=True)
     examples = Column(JSONB, nullable=True, server_default="[]")
     created_at = Column(TIMESTAMP(timezone=True), server_default=func.now())
 
