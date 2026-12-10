@@ -1,16 +1,28 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import type { SlideDraft } from '../../types/slides';
+import type { Course } from '../../types/courses';
 import { SlidesPreview } from '../../components/slides/SlidesPreview';
 import { ErrorBanner, ConfirmDialog, Modal, SlidesExportDropdownButton } from '../../components/shared';
 import { formatDateToGerman } from '../../utils/dateUtils';
 import { useDeckDetail } from '../../hooks/slides/useDeckDetail';
+import { listCourses } from '../../services/coursesApi';
+import { ApiError } from '../../error-handling/AppErrors';
 
 export const SlidesDeckDetailPage: React.FC = () => {
   const { deckId } = useParams<{ deckId: string }>();
   const [isPreviewOpen] = useState(true);
   const [editedSlides, setEditedSlides] = useState<SlideDraft[]>([]);
   const [isEditing, setIsEditing] = useState(false);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [courseDraft, setCourseDraft] = useState<string[]>([]);
+  const [isEditingCourses, setIsEditingCourses] = useState(false);
+  const [isSavingCourses, setIsSavingCourses] = useState(false);
+  const [courseError, setCourseError] = useState<string | null>(null);
+
+  useEffect(() => {
+    listCourses().then(setCourses).catch((loadError) => setCourseError(loadError instanceof Error ? loadError.message : 'Lehrveranstaltungen konnten nicht geladen werden.'));
+  }, []);
 
   const {
     deck,
@@ -23,6 +35,7 @@ export const SlidesDeckDetailPage: React.FC = () => {
     setIsDeleteDialogOpen,
     handleDeleteConfirm,
     handleUpdateDeck,
+    handleUpdateCourses,
     handleBack,
   } = useDeckDetail(deckId);
 
@@ -90,6 +103,22 @@ export const SlidesDeckDetailPage: React.FC = () => {
     setIsEditing(false);
   };
 
+  const saveCourseAssignment = async () => {
+    if (!deckId) return;
+    setIsSavingCourses(true);
+    setCourseError(null);
+    try {
+      await handleUpdateCourses(courseDraft);
+      setIsEditingCourses(false);
+    } catch (saveError) {
+      const message = saveError instanceof Error ? saveError.message : 'Die LV-Zuordnung konnte nicht gespeichert werden.';
+      setCourseError(saveError instanceof ApiError && saveError.statusCode === 404
+        ? 'Eine ausgewählte LV wurde gelöscht oder gehört nicht zu Ihrem Konto. Die bisherige Zuordnung bleibt erhalten.'
+        : `Die LV-Zuordnung konnte nicht gespeichert werden: ${message}`);
+    }
+    setIsSavingCourses(false);
+  };
+
   return (
     <div className="page">
       <div className="archive-back-button">
@@ -114,7 +143,27 @@ export const SlidesDeckDetailPage: React.FC = () => {
         Erstellt am {deck.created_at ? formatDateToGerman(deck.created_at) : 'Unbekannt'} • {deck.slides.length} Folien
       </p>
 
+      <section className={`archive-question-courses${isEditingCourses ? ' archive-question-courses--editing' : ''}`} aria-label="LV-Zuordnung des Foliendecks">
+        <div className="archive-question-courses-current">
+          <strong>Lehrveranstaltungen:</strong>{' '}
+          {(deck.course_ids ?? []).length ? (deck.course_ids ?? []).map((id) => <span key={id} className="archive-course-chip">{courses.find((course) => course.id === id)?.name ?? 'Unbekannte LV'}</span>) : <span className="archive-course-chip archive-course-chip--general">Allgemein</span>}
+        </div>
+        {!isEditingCourses ? <button type="button" className="secondary-button archive-question-courses-edit" onClick={() => { setCourseDraft(deck.course_ids ?? []); setCourseError(null); setIsEditingCourses(true); }}>LV-Zuordnung ändern</button> : <div className="archive-question-courses-editor">
+          <fieldset disabled={isSavingCourses}>
+            <legend>Lehrveranstaltungen auswählen</legend>
+            {courses.length === 0 ? <p>Keine eigenen LVs verfügbar.</p> : courses.map((course) => <label key={course.id} className="archive-course-option"><input type="checkbox" checked={courseDraft.includes(course.id)} onChange={() => setCourseDraft((current) => current.includes(course.id) ? current.filter((id) => id !== course.id) : [...current, course.id])} />{course.name}</label>)}
+          </fieldset>
+          <p className="archive-question-courses-hint">Keine Auswahl = Allgemein (alle Zuordnungen entfernen).</p>
+          {courseError && <ErrorBanner message={courseError} />}
+          <div className="archive-question-courses-actions">
+            <button type="button" className="primary-button" onClick={saveCourseAssignment} disabled={isSavingCourses}>{isSavingCourses ? 'Wird gespeichert…' : 'Speichern'}</button>
+            <button type="button" className="secondary-button" onClick={() => { setCourseDraft(deck.course_ids ?? []); setCourseError(null); setIsEditingCourses(false); }} disabled={isSavingCourses}>Abbrechen</button>
+          </div>
+        </div>}
+      </section>
+
       {error && <ErrorBanner message={error} />}
+      {courseError && !isEditingCourses && <ErrorBanner message={courseError} />}
 
       {/* Folien-Vorschau im Modal */}
       <Modal

@@ -263,8 +263,8 @@ export const SlidesGeneratePage: React.FC = () => {
       <SlidesSaveDialog
         isOpen={isSaveDialogOpen}
         onClose={() => setIsSaveDialogOpen(false)}
-        onSave={async (name) => {
-          await form.saveSlides(name);
+        onSave={async (name, courseIds) => {
+          await form.saveSlides(name, courseIds);
           setIsSaveDialogOpen(false);
         }}
         defaultTopic={form.formValues.topic}

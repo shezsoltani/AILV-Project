@@ -98,7 +98,7 @@ export interface UseSlidesGenerateFormReturn {
   handleSubmit: (event: React.FormEvent<HTMLFormElement>) => Promise<void>;
   setUploadContext: (value: string | undefined) => void;
   regenerate: () => Promise<void>;
-  saveSlides: (name: string) => Promise<void>;
+  saveSlides: (name: string, courseIds?: string[]) => Promise<void>;
   cancelGeneration: () => Promise<void>;
   isSaving: boolean;
   isSaved: boolean;
@@ -188,14 +188,20 @@ export function useSlidesGenerateForm(
     await submitValues(base.formValues, base.setSubmitError, base.setIsLoading);
   };
 
-  const saveSlides = async (name: string): Promise<void> => {
+  const saveSlides = async (name: string, courseIds: string[] = []): Promise<void> => {
     if (!requestId) return;
     setIsSaving(true);
     try {
-      await finalizeSlides({ request_id: requestId, name });
+      await finalizeSlides({ request_id: requestId, name, course_ids: courseIds });
       setIsSaved(true);
     } catch (error) {
-      base.setSubmitError(getUserFriendlyMessage(error));
+      const isMissingCourse = typeof error === 'object'
+        && error !== null
+        && 'statusCode' in error
+        && error.statusCode === 404;
+      base.setSubmitError(isMissingCourse && courseIds.length > 0
+        ? 'Eine ausgewählte LV wurde gelöscht oder gehört nicht zu Ihrem Konto. Das Foliendeck wurde nicht gespeichert.'
+        : getUserFriendlyMessage(error));
     } finally {
       setIsSaving(false);
     }

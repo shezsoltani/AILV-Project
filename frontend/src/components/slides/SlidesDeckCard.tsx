@@ -10,6 +10,7 @@ interface SlidesDeckCardProps {
   formatDate: (dateString: string) => string;
   onDeleteClick?: (deckId: string) => void;
   deleteDisabled?: boolean;
+  courseNames?: string[];
 }
 
 export const SlidesDeckCard: React.FC<SlidesDeckCardProps> = ({
@@ -17,6 +18,7 @@ export const SlidesDeckCard: React.FC<SlidesDeckCardProps> = ({
   formatDate,
   onDeleteClick,
   deleteDisabled = false,
+  courseNames = [],
 }) => {
   const navigate = useNavigate();
 
@@ -48,6 +50,9 @@ export const SlidesDeckCard: React.FC<SlidesDeckCardProps> = ({
                 <span className="archive-topic-meta-badge archive-topic-meta-badge--count">
                   {deck.slide_count} {deck.slide_count === 1 ? 'Folie' : 'Folien'}
                 </span>
+                {courseNames.length > 0 ? courseNames.map((name) => (
+                  <span key={name} className="archive-topic-meta-badge">{name}</span>
+                )) : <span className="archive-topic-meta-badge">{(deck.course_ids ?? []).length > 0 ? 'Unbekannte LV' : 'Allgemein'}</span>}
               </div>
               {onDeleteClick && (
                 <button

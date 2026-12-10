@@ -9,6 +9,7 @@ import type {
   DeckListResponse,
   DeckDetailResponse,
   DeckDeleteResponse,
+  DeckCoursesResponse,
 } from '../types/slides';
 import type { JobCreateResponse } from '../types/jobs';
 import { toNumber } from '../utils/numberUtils';
@@ -55,7 +56,23 @@ export async function finalizeSlides(
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(request),
+      body: JSON.stringify({
+        request_id: request.request_id,
+        name: request.name,
+        course_ids: request.course_ids ?? [],
+      }),
+    }
+  );
+}
+
+// Ersetzt die LV-Zuordnung eines archivierten Decks; eine leere Liste bedeutet Allgemein.
+export async function setDeckCourses(deckId: string, courseIds: string[]): Promise<DeckCoursesResponse> {
+  return await apiCall<DeckCoursesResponse>(
+    `${API_BASE_URL}/api/slides/archive/${deckId}/courses`,
+    {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ course_ids: courseIds }),
     }
   );
 }

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getDeck, deleteDeck, updateDeck } from '../../services/slidesApi';
+import { getDeck, deleteDeck, updateDeck, setDeckCourses } from '../../services/slidesApi';
 import type { DeckDetailResponse, SlideDraft } from '../../types/slides';
 
 export function useDeckDetail(deckId: string | undefined) {
@@ -66,6 +66,12 @@ export function useDeckDetail(deckId: string | undefined) {
     }
   };
 
+  const handleUpdateCourses = async (courseIds: string[]) => {
+    if (!deckId) return;
+    const result = await setDeckCourses(deckId, courseIds);
+    setDeck((current) => current ? { ...current, course_ids: result.course_ids } : current);
+  };
+
   const handleBack = () => {
     navigate('/slides/archive');
   };
@@ -81,6 +87,7 @@ export function useDeckDetail(deckId: string | undefined) {
     setIsDeleteDialogOpen,
     handleDeleteConfirm,
     handleUpdateDeck,
+    handleUpdateCourses,
     handleBack,
   };
 }

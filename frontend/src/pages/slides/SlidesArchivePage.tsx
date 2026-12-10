@@ -7,6 +7,8 @@ import { ErrorBanner, ConfirmDialog } from '../../components/shared';
 import { listDecks, deleteDeck } from '../../services/slidesApi';
 import type { DeckListItem } from '../../types/slides';
 import { formatDateToGerman } from '../../utils/dateUtils';
+import { listCourses } from '../../services/coursesApi';
+import type { Course } from '../../types/courses';
 
 export const SlidesArchivePage: React.FC = () => {
   const [decks, setDecks] = React.useState<DeckListItem[]>([]);
@@ -14,6 +16,10 @@ export const SlidesArchivePage: React.FC = () => {
   const [error, setError] = React.useState<string | null>(null);
   const [deleteDeckId, setDeleteDeckId] = React.useState<string | null>(null);
   const [isDeleting, setIsDeleting] = React.useState(false);
+  const [courses, setCourses] = React.useState<Course[]>([]);
+  const [selectedCourseIds, setSelectedCourseIds] = React.useState<string[]>([]);
+  const [filterUnassigned, setFilterUnassigned] = React.useState(false);
+  const [coursesError, setCoursesError] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     async function loadDecks() {
@@ -32,7 +38,14 @@ export const SlidesArchivePage: React.FC = () => {
     }
 
     loadDecks();
+    listCourses().then(setCourses).catch((err) => setCoursesError(err instanceof Error ? err.message : 'Lehrveranstaltungen konnten nicht geladen werden.'));
   }, []);
+
+  const visibleDecks = decks.filter((deck) => {
+    if (filterUnassigned) return (deck.course_ids ?? []).length === 0;
+    if (selectedCourseIds.length === 0) return true;
+    return selectedCourseIds.some((courseId) => (deck.course_ids ?? []).includes(courseId));
+  });
 
   const handleDeleteClick = (deckId: string) => {
     setDeleteDeckId(deckId);
@@ -72,6 +85,17 @@ export const SlidesArchivePage: React.FC = () => {
       )}
 
       <ErrorBanner message={error} />
+      <ErrorBanner message={coursesError} />
+
+      {!isLoading && decks.length > 0 && <div className="archive-filter-bar" role="toolbar" aria-label="Folienarchiv nach Lehrveranstaltungen filtern">
+        <span className="archive-filter-label">Filter:</span>
+        <button type="button" className={`archive-filter-btn ${selectedCourseIds.length === 0 && !filterUnassigned ? 'archive-filter-btn--active' : ''}`} aria-pressed={selectedCourseIds.length === 0 && !filterUnassigned} onClick={() => { setSelectedCourseIds([]); setFilterUnassigned(false); }}>Alle</button>
+        <button type="button" className={`archive-filter-btn ${filterUnassigned ? 'archive-filter-btn--active' : ''}`} aria-pressed={filterUnassigned} onClick={() => { setSelectedCourseIds([]); setFilterUnassigned(true); }}>Ohne LV / Allgemein</button>
+        {courses.map((course) => {
+          const active = selectedCourseIds.includes(course.id);
+          return <button key={course.id} type="button" className={`archive-filter-btn ${active ? 'archive-filter-btn--active' : ''}`} aria-pressed={active} onClick={() => { setFilterUnassigned(false); setSelectedCourseIds((current) => active ? current.filter((id) => id !== course.id) : [...current, course.id]); }}>{course.name}</button>;
+        })}
+      </div>}
 
       {!isLoading && !error && decks.length === 0 && (
         <div className="archive-empty-state">
@@ -89,10 +113,11 @@ export const SlidesArchivePage: React.FC = () => {
 
       {!isLoading && !error && decks.length > 0 && (
         <div className="archive-topics-list">
-          {decks.map((deck) => (
+          {visibleDecks.length === 0 ? <p className="archive-group-empty">Keine Foliendecks für diesen Filter gefunden.</p> : visibleDecks.map((deck) => (
             <SlidesDeckCard
               key={deck.id}
               deck={deck}
+              courseNames={(deck.course_ids ?? []).map((id) => courses.find((course) => course.id === id)?.name ?? 'Unbekannte LV')}
               formatDate={formatDateToGerman}
               onDeleteClick={handleDeleteClick}
               deleteDisabled={isDeleting}

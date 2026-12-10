@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { generateSlides, listDecks, getDeck, updateDeck } from '../../services/slidesApi';
+import { generateSlides, listDecks, getDeck, updateDeck, finalizeSlides, setDeckCourses } from '../../services/slidesApi';
 
 describe('slidesApi', () => {
   beforeEach(() => {
@@ -83,6 +83,24 @@ describe('slidesApi', () => {
       expect.stringContaining('/api/slides/archive'),
       expect.objectContaining({ method: 'GET' }),
     );
+  });
+
+  it('finalizeSlides sendet die optionale LV-Auswahl', async () => {
+    mockJsonResponse({ deck_id: 'deck-1', saved_slides_count: 2, course_ids: ['course-a'] });
+    await finalizeSlides({ request_id: 'req-1', name: 'Deck', course_ids: ['course-a'] });
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/slides/finalize'), expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ request_id: 'req-1', name: 'Deck', course_ids: ['course-a'] }),
+    }));
+  });
+
+  it('setDeckCourses ersetzt die Deck-Zuordnung per PUT', async () => {
+    mockJsonResponse({ deck_id: 'deck-1', course_ids: [] });
+    await setDeckCourses('deck-1', []);
+    expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/api/slides/archive/deck-1/courses'), expect.objectContaining({
+      method: 'PUT',
+      body: JSON.stringify({ course_ids: [] }),
+    }));
   });
 
   it('getDeck lädt Deck-Details aus dem Archiv', async () => {

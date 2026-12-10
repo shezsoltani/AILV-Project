@@ -1,13 +1,15 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SlidesArchivePage } from '../../pages/slides/SlidesArchivePage';
 import * as slidesApi from '../../services/slidesApi';
+import * as coursesApi from '../../services/coursesApi';
 
 vi.mock('../../services/slidesApi', () => ({
   listDecks: vi.fn(),
   deleteDeck: vi.fn(),
 }));
+vi.mock('../../services/coursesApi', () => ({ listCourses: vi.fn() }));
 
 const mockDeck = {
   id: 'deck-1',
@@ -28,6 +30,7 @@ function renderPage() {
 describe('SlidesArchivePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    (coursesApi.listCourses as any).mockResolvedValue([{ id: 'course-a', name: 'Algorithmen', created_at: '', question_count: 0 }]);
   });
 
   it('lädt und zeigt archivierte Foliendecks an', async () => {
@@ -67,5 +70,22 @@ describe('SlidesArchivePage', () => {
         /Foliendecks konnten nicht geladen werden/i,
       );
     });
+  });
+
+  it('filtert Decks nach LV und nach ohne LV', async () => {
+    (slidesApi.listDecks as any).mockResolvedValue({ decks: [
+      { ...mockDeck, course_ids: ['course-a'] },
+      { ...mockDeck, id: 'deck-general', name: 'Allgemeines Deck', course_ids: [] },
+    ] });
+    renderPage();
+    await screen.findByText('Neuronale Netze');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Algorithmen' }));
+    expect(screen.getByText('Neuronale Netze')).toBeInTheDocument();
+    expect(screen.queryByText('Allgemeines Deck')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ohne LV / Allgemein' }));
+    expect(screen.getByText('Allgemeines Deck')).toBeInTheDocument();
+    expect(screen.queryByText('Neuronale Netze')).not.toBeInTheDocument();
   });
 });
