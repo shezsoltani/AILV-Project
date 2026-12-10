@@ -40,4 +40,26 @@ describe('EditableQuestionCard Interactions', () => {
       expect.objectContaining({ question: '', answer: 'Wien' }),
     );
   });
+
+  it('setzt die Fact-Check-Anzeige nach einer Bearbeitung auf Nicht geprüft', () => {
+    const mockOnChange = vi.fn();
+    render(<EditableQuestionCard
+      question={{
+        ...mockQuestion,
+        fact_check: { status: 'supported', evidence: ['Zitat'], note: 'Belegt.' },
+      } as any}
+      onQuestionChange={mockOnChange}
+    />);
+
+    fireEvent.change(screen.getByDisplayValue('Wien'), { target: { value: 'Graz' } });
+
+    expect(screen.getByText('Nicht geprüft')).toBeInTheDocument();
+    expect(mockOnChange).toHaveBeenCalledWith(expect.objectContaining({
+      fact_check: {
+        status: 'not_checked',
+        evidence: [],
+        note: 'Frage wurde manuell nachbearbeitet. Bitte erneut prüfen.',
+      },
+    }));
+  });
 });

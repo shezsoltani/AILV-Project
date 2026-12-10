@@ -49,12 +49,15 @@ const QUESTION: GeneratedQuestion = {
   course_ids: ['course-a'],
 };
 
-const renderDetail = (onSaveQuestionCourses = vi.fn().mockResolvedValue(undefined)) => render(
+const renderDetail = (
+  onSaveQuestionCourses = vi.fn().mockResolvedValue(undefined),
+  question: GeneratedQuestion = QUESTION,
+) => render(
   <JobContextProvider>
   <ArchiveQuestionDetailView
     selectedRequestId="request-1"
     selectedTopic="Lineare Algebra"
-    archivedQuestions={[QUESTION]}
+    archivedQuestions={[question]}
     isLoadingQuestions={false}
     questionsError={null}
     saveError={null}
@@ -136,6 +139,20 @@ describe('Archivfrage: LV-Zuordnung ändern', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Eine ausgewählte LV wurde gelöscht oder gehört nicht zu Ihrem Konto');
     expect(screen.getByText('Zugeordnet:').parentElement).toHaveTextContent('Mathematik 1');
     expect(screen.getByRole('checkbox', { name: 'Software Engineering' })).toBeInTheDocument();
+  });
+});
+
+describe('Archivfrage: Fact-Check-Ergebnis', () => {
+  it('zeigt den Status und aufklappbare Belege in der Archiv-Detailansicht', () => {
+    renderDetail(undefined, {
+      ...QUESTION,
+      fact_check: { status: 'supported', evidence: ['Wörtliches Archivzitat.'], note: 'Belegt durch die Unterlagen.' },
+    });
+
+    expect(screen.getByText('Belegt')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('Belege und Hinweis anzeigen'));
+    expect(screen.getByText('Wörtliches Archivzitat.')).toBeInTheDocument();
+    expect(screen.getByText('Belegt durch die Unterlagen.')).toBeInTheDocument();
   });
 });
 

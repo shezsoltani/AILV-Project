@@ -40,11 +40,19 @@ export function QuestionsList<T extends GeneratedQuestion = GeneratedQuestion>({
       : readOnly
         ? 'Archivierte Fragen (nur lesend)'
         : 'Die Generierung der Prüfungsfragen ist abgeschlossen. Die Inhalte, Schwierigkeitsgrade und Antwortoptionen können nun überprüft, editiert und final gespeichert werden.';
+  const checkedQuestions = questions.filter((question) => question.fact_check != null);
+  const supportedCount = checkedQuestions.filter((question) => question.fact_check?.status === 'supported').length;
 
   return (
     <section className="questions-section">
       {descriptionContent !== null && (
         <p className="questions-description">{descriptionContent}</p>
+      )}
+
+      {checkedQuestions.length > 0 && (
+        <p className="fact-check-summary" role="status">
+          {supportedCount} von {checkedQuestions.length} {checkedQuestions.length === 1 ? 'geprüften Frage' : 'geprüften Fragen'} belegt
+        </p>
       )}
 
       {/* Für jede Frage wird eine bearbeitbare Karte gerendert */}

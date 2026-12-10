@@ -5,6 +5,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import type { GeneratedQuestion } from '../../types/generatedQuestion';
 import { getQuestionTypeLabel } from '../../constants/formConstants';
 import { Check, Square, SquareCheck } from 'lucide-react';
+import { FactCheckBadge } from './FactCheckBadge';
 
 // Interface für die Props dieser Komponente
 interface EditableQuestionCardProps {
@@ -39,12 +40,26 @@ export const EditableQuestionCard: React.FC<EditableQuestionCardProps> = ({
     setLocalQuestion(question);
   }, [question]);
 
+  const reportQuestionChange = (updatedQuestion: GeneratedQuestion, invalidatesFactCheck = true) => {
+    const updatedWithFactCheck = localQuestion.fact_check && invalidatesFactCheck
+      ? {
+          ...updatedQuestion,
+          fact_check: {
+            status: 'not_checked' as const,
+            evidence: [],
+            note: 'Frage wurde manuell nachbearbeitet. Bitte erneut prüfen.',
+          },
+        }
+      : updatedQuestion;
+    setLocalQuestion(updatedWithFactCheck);
+    onQuestionChange?.(updatedWithFactCheck);
+  };
+
   // Änderungen sofort nach oben weitergeben
   const handleQuestionTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     if (readOnly || !onQuestionChange) return;
     const updated = { ...localQuestion, question: e.target.value };
-    setLocalQuestion(updated);
-    onQuestionChange(updated);
+    reportQuestionChange(updated);
   };
 
   // Schwierigkeitsgrad ändern
@@ -54,8 +69,7 @@ export const EditableQuestionCard: React.FC<EditableQuestionCardProps> = ({
       ...localQuestion,
       difficulty: e.target.value as 'easy' | 'medium' | 'hard',
     };
-    setLocalQuestion(updated);
-    onQuestionChange(updated);
+    reportQuestionChange(updated, false);
   };
 
   // Antwortmöglichkeiten für SCQ/MCQ/TRUE_FALSE bearbeiten
@@ -66,16 +80,14 @@ export const EditableQuestionCard: React.FC<EditableQuestionCardProps> = ({
     const updatedChoices = [...localQuestion.choices];
     updatedChoices[index] = value;
     const updated = { ...localQuestion, choices: updatedChoices };
-    setLocalQuestion(updated);
-    onQuestionChange(updated);
+    reportQuestionChange(updated);
   };
 
   // SCQ/TRUE_FALSE: Setzt correct_index auf den gewählten Index
   const handleCorrectIndexChange = (index: number) => {
     if (readOnly || !onQuestionChange) return;
     const updated = { ...localQuestion, correct_index: index };
-    setLocalQuestion(updated);
-    onQuestionChange(updated);
+    reportQuestionChange(updated);
   };
 
   // MCQ: Toggelt einen Index in correct_indices (an/aus); mindestens 1 muss markiert bleiben
@@ -90,16 +102,14 @@ export const EditableQuestionCard: React.FC<EditableQuestionCardProps> = ({
       ? currentIndices.filter((i) => i !== index)
       : [...currentIndices, index].sort((a, b) => a - b);
     const updated = { ...localQuestion, correct_indices: updatedIndices };
-    setLocalQuestion(updated);
-    onQuestionChange(updated);
+    reportQuestionChange(updated);
   };
 
   // Erwartete Antwort für Kurzantwort-Fragen bearbeiten
   const handleAnswerChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     if (readOnly || !onQuestionChange) return;
     const updated = { ...localQuestion, answer: e.target.value };
-    setLocalQuestion(updated);
-    onQuestionChange(updated);
+    reportQuestionChange(updated);
   };
 
   // Automatische Höhenanpassung für Textareas
@@ -160,6 +170,8 @@ export const EditableQuestionCard: React.FC<EditableQuestionCardProps> = ({
           )}
         </div>
       </header>
+
+      <FactCheckBadge factCheck={localQuestion.fact_check} questionId={localQuestion.id} />
 
       <div className="question-text-container">
         <label htmlFor={`question-text-${localQuestion.id}`} className="sr-only">

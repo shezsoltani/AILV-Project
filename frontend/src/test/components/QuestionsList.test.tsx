@@ -36,4 +36,19 @@ describe('QuestionsList Component', () => {
     // container.firstChild ist null, wenn die Komponente bei [] nichts zurückgibt
     expect(container.firstChild).toBeNull();
   });
+
+  it('zeigt eine Zusammenfassung, wenn Fact-Check-Ergebnisse vorhanden sind', () => {
+    render(<QuestionsList questions={[
+      { ...mockQuestions[0], id: 'supported', fact_check: { status: 'supported', evidence: ['Zitat'] } },
+      { ...mockQuestions[0], id: 'partial', fact_check: { status: 'partially_supported', evidence: ['Zitat'] } },
+      { ...mockQuestions[0], id: 'missing', fact_check: null },
+    ]} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('1 von 2 geprüften Fragen belegt');
+  });
+
+  it('zeigt keine Zusammenfassung, wenn keine Fact-Check-Daten vorliegen', () => {
+    render(<QuestionsList questions={mockQuestions} />);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
 });

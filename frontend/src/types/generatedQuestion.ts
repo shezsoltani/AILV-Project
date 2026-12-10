@@ -3,6 +3,14 @@ import type { QuestionType } from './generate';
 
 export type QuestionDifficulty = 'easy' | 'medium' | 'hard';
 
+export type FactCheckStatus = 'supported' | 'partially_supported' | 'not_supported' | 'not_checked';
+
+export interface FactCheckResult {
+  status: FactCheckStatus;
+  evidence: string[];
+  note?: string | null;
+}
+
 export interface GeneratedQuestion {
   id: string;               // UUID
   question: string;          // Frage-Text aus dem Backend
@@ -14,4 +22,5 @@ export interface GeneratedQuestion {
   answer?: string;
   rationale?: string;
   course_ids?: string[];
+  fact_check?: FactCheckResult | null;
 }
