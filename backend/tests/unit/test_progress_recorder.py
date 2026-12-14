@@ -332,8 +332,12 @@ async def test_progress_callback_receives_batch_progress_in_order(
 async def test_slide_batches_forward_progress_to_callback(
     monkeypatch, batch_runner, stub_job_updates
 ):
+    async def fake_generate_outline(*args, **kwargs):
+        return [{}] * 5
+
+    monkeypatch.setattr(batch_runner, "generate_slides_outline", fake_generate_outline)
+
     async def fake_generate_slides(req, db, *, on_progress, **kwargs):
-        on_progress(33, "Gliederung wird erstellt")
         on_progress(100, "Folien werden optimiert")
         return type("Response", (), {"slides": [_StubResponse({"position": 1})]})()
 

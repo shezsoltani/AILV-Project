@@ -91,6 +91,24 @@ async def test_successful_flow_runs_stages_in_order_and_reports_progress():
     assert [s.bullets[0] for s in response.slides] == [s["bullets"][0] for s in IMPROVED]
 
 
+async def test_provided_outline_slice_skips_outline_generation():
+    outline = OUTLINE[-1:]
+    content = CONTENT[-1:]
+    runner = FakeStageRunner([json.dumps(content), json.dumps(content)])
+    progress = ProgressRecorder()
+
+    response = await slides_orchestrator.generate_slides(
+        make_request().model_copy(update={"slide_count": 1}), db=None, user_id=uuid4(),
+        on_progress=progress, persistence=FakeSlidesGenerationPersistence(), stage_runner=runner,
+        outline=outline,
+    )
+
+    assert [call.stage for call in runner.calls] == ["SLIDES_CONTENT", "SLIDES_IMPROVE"]
+    assert json.loads(runner.calls[0].context["outline_data"]) == outline
+    assert [slide.position for slide in response.slides] == [5]
+    progress.assert_progress([66, 100])
+
+
 async def test_existing_request_id_is_reused_across_all_stages():
     runner = FakeStageRunner([json.dumps(OUTLINE), json.dumps(CONTENT), json.dumps(IMPROVED)])
     persistence = FakeSlidesGenerationPersistence()

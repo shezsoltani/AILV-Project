@@ -231,6 +231,8 @@ async def test_all_batches_share_one_provider(monkeypatch):
     factory = Mock(return_value=selected)
     generate = AsyncMock(return_value=SimpleNamespace(slides=[]))
     monkeypatch.setattr(batch_runner, "create_provider", factory)
+    outline = AsyncMock(return_value=[{}] * 12)
+    monkeypatch.setattr(batch_runner, "generate_slides_outline", outline)
     monkeypatch.setattr(batch_runner, "generate_slides", generate)
     monkeypatch.setattr(batch_runner, "update_job", Mock())
 
@@ -241,6 +243,8 @@ async def test_all_batches_share_one_provider(monkeypatch):
     )
 
     factory.assert_called_once()
+    outline.assert_awaited_once()
+    assert outline.call_args.kwargs["llm_provider"] is selected
     assert generate.await_count == 2
     for call in generate.call_args_list:
         assert call.kwargs["llm_provider"] is selected

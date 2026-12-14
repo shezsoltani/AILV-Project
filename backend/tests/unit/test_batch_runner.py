@@ -7,7 +7,23 @@ von Custom Prompts bei einem oder mehreren Batches. Es werden weder Datenbank
 noch LLM noch Netzwerk benötigt.
 """
 
+import json
+from unittest.mock import Mock
+from uuid import uuid4
+
 import pytest
+
+from app.models.slides_models import SlidesGenerateRequest
+from app.services import batch_runner
+from app.services.generation import (
+    slides_content_service,
+    slides_improve_service,
+    slides_orchestrator,
+    slides_outline_service,
+)
+from fakes.fake_generation_persistence import FakeSlidesGenerationPersistence
+from fakes.fake_stage_runner import FakeStageRunner
+from fakes.progress_recorder import ProgressRecorder
 
 from app.services.batch_runner import (
     BATCH_SIZE,
@@ -264,37 +280,95 @@ class TestCustomPromptsForBatch:
         assert self.STAGE in result
 
 
-class TestCustomPromptsForBatchSlides:
-    """Testet _custom_prompts_for_batch() für Folien (SLIDES_OUTLINE / {{slide_count}})."""
+@pytest.fixture
+def slide_batch_io(monkeypatch):
+    persistence = FakeSlidesGenerationPersistence()
+    update_job = Mock()
+    monkeypatch.setattr(slides_orchestrator, "SqlSlidesGenerationPersistence", lambda: persistence)
+    monkeypatch.setattr(batch_runner, "create_generation_request_db", Mock(return_value=persistence.request))
+    monkeypatch.setattr(batch_runner, "create_provider", Mock(return_value=object()))
+    monkeypatch.setattr(batch_runner, "update_job", update_job)
+    return persistence, update_job
 
-    STAGE = "SLIDES_OUTLINE"
-    PLACEHOLDER = "{{slide_count}}"
 
-    def _call(self, custom_prompts, batch_total):
-        return _custom_prompts_for_batch(
-            custom_prompts,
-            batch_total=batch_total,
-            stage=self.STAGE,
-            count_placeholder=self.PLACEHOLDER,
-        )
+async def _run_slide_batches(slide_count, monkeypatch, slide_batch_io, *, retry_last=False):
+    persistence, update_job = slide_batch_io
+    outline = [
+        {"position": position, "slide_type": "content", "title": f"Folie {position}"}
+        for position in range(1, slide_count + 1)
+    ]
+    outline[0]["slide_type"] = "title"
+    outline[-1]["slide_type"] = "closing"
+    chunks = [outline[i:i + BATCH_SIZE] for i in range(0, slide_count, BATCH_SIZE)]
+    responses = [json.dumps(outline)]
+    for index, chunk in enumerate(chunks):
+        if retry_last and index == len(chunks) - 1:
+            responses.append(RuntimeError("Geplanter Batch-Fehler"))
 
-    def test_prompt_with_placeholder_is_kept_for_multiple_batches(self):
-        prompts = {self.STAGE: f"Erstelle {self.PLACEHOLDER} Folien."}
-        result = self._call(prompts, batch_total=2)
-        assert self.STAGE in result
+        content = []
+        for slide in chunk:
+            slide_type = slide["slide_type"]
+            bullet_count = {"title": 1, "content": 3, "closing": 2}[slide_type]
+            bullet = "Tabellen speichern strukturierte Daten in Zeilen und Spalten einer relationalen Datenbank"
+            content.append({
+                **slide,
+                "bullets": [bullet] * bullet_count,
+                "examples": ["Kundentabelle mit Kundennummer."] if slide_type == "content" else [],
+            })
+        responses.extend([json.dumps(content)] * 2)
 
-    def test_prompt_without_placeholder_is_removed_for_multiple_batches(self):
-        prompts = {self.STAGE: "Erstelle Folien zum Thema {{topic}}."}
-        result = self._call(prompts, batch_total=2)
-        assert self.STAGE not in result
+    runner = FakeStageRunner(responses)
+    for service in (slides_outline_service, slides_content_service, slides_improve_service):
+        monkeypatch.setattr(service, "run_stage", runner)
 
-    def test_original_dict_is_not_mutated(self):
-        prompts = {self.STAGE: "Kein Platzhalter."}
-        original = dict(prompts)
-        self._call(prompts, batch_total=2)
-        assert prompts == original
+    custom_outline = f"Erstelle {slide_count} Folien."
+    request = SlidesGenerateRequest(
+        topic="Datenbanken",
+        slide_count=slide_count,
+        custom_prompts={"SLIDES_OUTLINE": custom_outline},
+    )
+    progress = ProgressRecorder()
+    slides, request_id = await batch_runner.run_slide_batches(
+        uuid4(), request, uuid4(), db=None, on_progress=progress,
+    )
 
-    def test_single_batch_keeps_prompt_without_placeholder(self):
-        prompts = {self.STAGE: "Ohne Platzhalter."}
-        result = self._call(prompts, batch_total=1)
-        assert self.STAGE in result
+    assert request_id == persistence.request.id
+    assert all(call.request_id == request_id for call in runner.calls)
+    assert [slide["position"] for slide in slides] == list(range(1, slide_count + 1))
+    assert [slide["slide_type"] for slide in slides] == [item["slide_type"] for item in outline]
+    assert len(persistence.store_calls) == len(chunks)
+    progress.assert_progress([33] + [66, 100] * len(chunks))
+    assert runner.calls[0].custom_prompt == custom_outline
+    assert runner.calls[0].context["slide_count"] == slide_count
+
+    expected_chunks = chunks + chunks[-1:] if retry_last else chunks
+    content_calls = [call for call in runner.calls if call.stage == "SLIDES_CONTENT"]
+    assert [json.loads(call.context["outline_data"]) for call in content_calls] == expected_chunks
+    assert [call.context["slide_count"] for call in content_calls] == [len(chunk) for chunk in expected_chunks]
+
+    expected_stages = ["SLIDES_OUTLINE"]
+    for index in range(len(chunks)):
+        if retry_last and index == len(chunks) - 1:
+            expected_stages.append("SLIDES_CONTENT")
+        expected_stages.extend(["SLIDES_CONTENT", "SLIDES_IMPROVE"])
+    assert [call.stage for call in runner.calls] == expected_stages
+
+    status_updates = [call.kwargs for call in update_job.call_args_list]
+    assert [fields["batch_current"] for fields in status_updates if "batch_current" in fields] == [
+        *range(1, len(chunks) + 1)
+    ]
+    retry_updates = [fields for fields in status_updates if fields.get("batch_retrying")]
+    assert len(retry_updates) == int(retry_last)
+    if retry_last:
+        assert retry_updates[0]["progress"] == 0
+        assert "Batch 2 von 2" in retry_updates[0]["stage_label"]
+    assert status_updates[-1]["batch_retrying"] is False
+
+
+@pytest.mark.parametrize("slide_count", [10, 11, 21, 30])
+async def test_slide_batches_share_one_outline(slide_count, monkeypatch, slide_batch_io):
+    await _run_slide_batches(slide_count, monkeypatch, slide_batch_io)
+
+
+async def test_slide_batch_retry_reuses_outline_slice(monkeypatch, slide_batch_io):
+    await _run_slide_batches(11, monkeypatch, slide_batch_io, retry_last=True)
