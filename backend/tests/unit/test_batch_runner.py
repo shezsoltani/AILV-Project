@@ -336,7 +336,9 @@ async def _run_slide_batches(slide_count, monkeypatch, slide_batch_io, *, retry_
     assert all(call.request_id == request_id for call in runner.calls)
     assert [slide["position"] for slide in slides] == list(range(1, slide_count + 1))
     assert [slide["slide_type"] for slide in slides] == [item["slide_type"] for item in outline]
-    assert len(persistence.store_calls) == len(chunks)
+    assert [[slide["position"] for slide in call.slides] for call in persistence.store_calls] == [
+        [slide["position"] for slide in chunk] for chunk in chunks
+    ]
     progress.assert_progress([33] + [66, 100] * len(chunks))
     assert runner.calls[0].custom_prompt == custom_outline
     assert runner.calls[0].context["slide_count"] == slide_count
@@ -344,6 +346,7 @@ async def _run_slide_batches(slide_count, monkeypatch, slide_batch_io, *, retry_
     expected_chunks = chunks + chunks[-1:] if retry_last else chunks
     content_calls = [call for call in runner.calls if call.stage == "SLIDES_CONTENT"]
     assert [json.loads(call.context["outline_data"]) for call in content_calls] == expected_chunks
+    assert all(json.loads(call.context["full_outline_data"]) == outline for call in content_calls)
     assert [call.context["slide_count"] for call in content_calls] == [len(chunk) for chunk in expected_chunks]
 
     expected_stages = ["SLIDES_OUTLINE"]
@@ -363,6 +366,7 @@ async def _run_slide_batches(slide_count, monkeypatch, slide_batch_io, *, retry_
         assert retry_updates[0]["progress"] == 0
         assert "Batch 2 von 2" in retry_updates[0]["stage_label"]
     assert status_updates[-1]["batch_retrying"] is False
+    assert status_updates[-1]["result_data"]["slides"] == slides
 
 
 @pytest.mark.parametrize("slide_count", [10, 11, 21, 30])

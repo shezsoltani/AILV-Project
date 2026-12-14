@@ -224,3 +224,22 @@ async def test_exhaustion_raises_last_error_not_first(slides_stage, last_error):
     assert type(caught.value) is error_type
     assert str(caught.value) == message
     assert_calls(slides_stage, runner, [failures[0][2]])
+
+
+async def test_content_uses_full_outline_for_context_and_only_validates_excerpt():
+    outline = [
+        {"position": 1, "slide_type": "title", "title": "Einleitung"},
+        {"position": 2, "slide_type": "closing", "title": "Zusammenfassung"},
+    ]
+    content = [{**outline[-1], "bullets": ["Tabellen strukturieren Daten", "Zusammenfassung"]}]
+    runner = FakeStageRunner([json.dumps(content)])
+
+    result = await slides_content_service.generate_valid_slides_content(
+        db=None, request_id=uuid4(), language="de", outline=outline[-1:],
+        base_context={}, full_outline=outline, stage_runner=runner,
+    )
+
+    assert result == content
+    context = runner.calls[0].context
+    assert json.loads(context["outline_data"]) == outline[-1:]
+    assert json.loads(context["full_outline_data"]) == outline

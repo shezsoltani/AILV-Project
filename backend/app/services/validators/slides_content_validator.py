@@ -66,12 +66,10 @@ def validate_slides_content(
             f"Expected {len(outline)} slides, got {len(data)}."
         )
 
-    outline_by_position = {item["position"]: item for item in outline}
-
     content_slide_count = 0
     content_slides_with_example = 0
 
-    for i, item in enumerate(data):
+    for i, (item, outline_item) in enumerate(zip(data, outline)):
         if not isinstance(item, dict):
             raise SlidesContentValidationError(f"Item {i} is not an object.")
 
@@ -82,14 +80,13 @@ def validate_slides_content(
                 )
 
         position = item["position"]
-        outline_item = outline_by_position.get(position)
-
-        if not outline_item:
+        expected_position = outline_item["position"]
+        if type(position) is not int or position != expected_position:
             raise SlidesContentValidationError(
-                f"Item {i} has position {position} which does not exist in outline."
+                f"Item {i} has position {position}, expected {expected_position} from outline."
             )
 
-        if item["title"].strip() != outline_item["title"].strip():
+        if not isinstance(item["title"], str) or item["title"].strip() != outline_item["title"].strip():
             raise SlidesContentValidationError(
                 f"Item at position {position} has title '{item['title']}', "
                 f"expected '{outline_item['title']}' from outline."

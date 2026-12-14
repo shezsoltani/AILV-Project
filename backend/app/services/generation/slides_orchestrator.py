@@ -66,6 +66,7 @@ async def generate_slides(
     llm_provider: Optional[LLMProvider] = None,
     *,
     outline: list[dict] | None = None,
+    full_outline: list[dict] | None = None,
 ) -> SlidesGenerateResponse:
     persistence = persistence or SqlSlidesGenerationPersistence()
     # Gewählter Anbieter (OpenAI oder Ollama) für alle drei Stufen.
@@ -103,6 +104,7 @@ async def generate_slides(
         request_id=db_req.id,
         language=req.language.value,
         outline=outline,
+        full_outline=full_outline,
         base_context=_slide_context(req),
         content_mode=req.content_mode,
         max_attempts=3,

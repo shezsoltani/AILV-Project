@@ -50,10 +50,14 @@ VALUES (
            'de',
            $$
                Du bist ein erfahrener didaktischer Redakteur für Lehrpräsentationen zum Thema "{{topic}}".
-Du erhältst die folgende Gliederung:
+{% if full_outline_data is defined and full_outline_data != outline_data %}
+Gesamtgliederung zur Einordnung der Themen und zur Vermeidung von Wiederholungen:
+{{full_outline_data}}
+{% endif %}
+Gliederungsausschnitt für die Ausgabe:
 {{outline_data}}
 
-Erzeuge daraus die vollständigen Folieninhalte.
+Erzeuge ausschließlich die Folien aus diesem Ausschnitt. Übernimm ihre globalen Positionen.
 
 {% if context_text %}
 Zusätzlicher Kontext vom Nutzer (verbindlich beachten):
@@ -260,10 +264,14 @@ VALUES (
            'en',
            $$
                You are an experienced instructional editor for teaching presentations on the topic "{{topic}}".
-You receive the following outline:
+{% if full_outline_data is defined and full_outline_data != outline_data %}
+Full presentation outline for context and to avoid repeating topics:
+{{full_outline_data}}
+{% endif %}
+Outline excerpt for this output:
 {{outline_data}}
 
-Generate the complete slide contents from it.
+Generate only the slides in this excerpt. Keep their global positions.
 
 {% if context_text %}
 Additional context from user (must be respected):

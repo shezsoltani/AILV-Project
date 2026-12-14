@@ -161,3 +161,23 @@ def test_slides_outline_has_no_content_mode(lang):
 def test_custom_prompt_without_content_mode_still_renders():
     ctx = {**_BASE, "content_mode": "bullets"}
     assert render_template("Thema {{ topic }}: {{ outline_data }}", ctx) == "Thema Photosynthese: []"
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+@pytest.mark.parametrize("mode", ["bullets", "freetext"])
+def test_slides_content_template_distinguishes_full_outline_and_excerpt(lang, mode):
+    context = {
+        **_BASE,
+        "language": lang,
+        "content_mode": mode,
+        "full_outline_data": '[{"position": 1}, {"position": 11}]',
+        "outline_data": '[{"position": 11}]',
+    }
+    text = render_template(_SLIDES_TEMPLATES[("SLIDES_CONTENT", lang)], context)
+    instruction = (
+        "Erzeuge ausschließlich die Folien aus diesem Ausschnitt" if lang == "de"
+        else "Generate only the slides in this excerpt"
+    )
+    assert text.index(context["full_outline_data"]) < text.index(context["outline_data"])
+    assert instruction in text
+    assert ("body_text" in text) == (mode == "freetext")

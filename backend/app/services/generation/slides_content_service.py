@@ -22,11 +22,17 @@ async def generate_valid_slides_content(
     stage_runner: Optional[StageRunner] = None,
     llm_provider: Optional[LLMProvider] = None,
     content_mode: str = DEFAULT_CONTENT_MODE,
+    *,
+    full_outline: list[dict] | None = None,
 ) -> list[dict]:
     runner = run_stage if stage_runner is None else stage_runner
     context = dict(base_context)
     context["content_mode"] = content_mode
     context["outline_data"] = json.dumps(outline, ensure_ascii=False, indent=2)
+    context["full_outline_data"] = (
+        context["outline_data"] if full_outline is None
+        else json.dumps(full_outline, ensure_ascii=False, indent=2)
+    )
 
     last_error: Exception | None = None
 

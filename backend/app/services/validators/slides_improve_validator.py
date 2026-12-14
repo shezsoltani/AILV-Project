@@ -36,7 +36,7 @@ def validate_slides_improve(
                     f"Item {i} missing field '{key}'."
                 )
 
-        if new_item["position"] != old_item.get("position"):
+        if type(new_item["position"]) is not int or new_item["position"] != old_item["position"]:
             raise SlidesImproveValidationError(
                 f"Item {i} changed position from {old_item.get('position')} "
                 f"to {new_item['position']}."

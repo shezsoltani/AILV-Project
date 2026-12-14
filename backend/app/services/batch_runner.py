@@ -235,23 +235,8 @@ async def run_slide_batches(
                     custom_prompts=custom_prompts,
                     llm_provider=llm_provider,
                     outline=batch_outline,
+                    full_outline=outline,
                 )
-
-                accumulated_slides.extend(
-                    [s.model_dump(mode="json") for s in response.slides]
-                )
-
-                update_job(
-                    db, job_id,
-                    batch_retrying=False,
-                    result_data={
-                        "request_id": str(shared_request_id),
-                        "slides": accumulated_slides,
-                    },
-                )
-
-                last_error = None
-                break  # Batch erfolgreich — nächster Batch
 
             # Abbruch durch den Nutzer sofort nach oben durchreichen, kein Retry.
             except JobCancelledError:
@@ -269,11 +254,25 @@ async def run_slide_batches(
                             f"(Versuch {attempt} von {BATCH_RETRY_MAX})"
                         ),
                     )
+            else:
+                last_error = None
+                break
 
         if last_error is not None:
             raise Exception(
                 f"Batch {i} von {n} konnte nach {BATCH_RETRY_MAX} Versuchen nicht "
                 f"abgeschlossen werden (Schritt '{last_stage_label}'): {str(last_error)}"
             ) from last_error
+
+        accumulated_slides.extend(slide.model_dump(mode="json") for slide in response.slides)
+        accumulated_slides.sort(key=lambda slide: slide["position"])
+        update_job(
+            db, job_id,
+            batch_retrying=False,
+            result_data={
+                "request_id": str(shared_request_id),
+                "slides": accumulated_slides.copy(),
+            },
+        )
 
     return accumulated_slides, shared_request_id

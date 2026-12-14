@@ -53,6 +53,7 @@ def build_preview_context(stage: str, req: PromptPreviewRequest) -> dict:
         if stage == "SLIDES_CONTENT":
             return {
                 "outline_data": "{{outline_data}}",
+                "full_outline_data": "{{full_outline_data}}",
                 "topic": req.topic,
                 "language": language,
                 "context_text": req.context_text,

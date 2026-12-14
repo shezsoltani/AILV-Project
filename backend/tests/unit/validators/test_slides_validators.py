@@ -418,3 +418,38 @@ def test_freetext_improve_rejects_bullets():
     new[1]["bullets"] = ["Ein Stichpunkt mit genug Woertern fuer die Pruefung hier"]
     with pytest.raises(SlidesImproveValidationError, match="bullets"):
         validate_slides_improve(new, old, "freetext")
+
+
+def test_both_stages_accept_middle_excerpt_with_batch_example_quota():
+    outline = _outline(30)[10:20]
+    content = _valid_content(outline)
+    for slide in content[3:]:
+        slide["examples"] = []
+    validate_slides_content(content, outline)
+    validate_slides_improve(content, content)
+
+    content[2]["examples"] = []
+    with pytest.raises(SlidesContentValidationError, match="At least 3 of 10"):
+        validate_slides_content(content, outline)
+
+
+@pytest.mark.parametrize("changes", [
+    {"position": 1},
+    {"position": 12},
+    {"slide_type": "closing"},
+])
+def test_both_stages_reject_wrong_excerpt_positions_and_types(changes):
+    outline = _outline(30)[10:20]
+    content = _valid_content(outline)
+    invalid = [{**content[0], **changes}, *content[1:]]
+    with pytest.raises(SlidesContentValidationError):
+        validate_slides_content(invalid, outline)
+    with pytest.raises(SlidesImproveValidationError):
+        validate_slides_improve(invalid, content)
+
+
+def test_both_stages_accept_single_closing_slide():
+    outline = _outline(11)[-1:]
+    content = _valid_content(outline)
+    validate_slides_content(content, outline)
+    validate_slides_improve(content, content)
