@@ -20,6 +20,40 @@ from ...models.generate_models import GenerateRequest
 from ...core.exceptions import PromptStateError
 
 
+def _slide_context(req: SlidesGenerateRequest) -> dict:
+    return {
+        "topic": req.topic,
+        "slide_count": req.slide_count,
+        "language": req.language.value,
+        "context_text": req.context_text,
+        "upload_context": req.upload_context,
+        "content_mode": req.content_mode,
+        "freetext_min_words": FREETEXT_MIN_WORDS,
+        "freetext_max_words": FREETEXT_MAX_WORDS,
+    }
+
+
+async def generate_slides_outline(
+    req: SlidesGenerateRequest,
+    db: Session,
+    request_id: UUID,
+    *,
+    custom_prompt: str | None,
+    stage_runner: StageRunner | None = None,
+    llm_provider: LLMProvider,
+) -> list[dict]:
+    return await generate_valid_slides_outline(
+        db=db,
+        request_id=request_id,
+        language=req.language.value,
+        base_context=_slide_context(req),
+        expected_count=req.slide_count,
+        custom_prompt=custom_prompt,
+        stage_runner=stage_runner,
+        llm_provider=llm_provider,
+    )
+
+
 async def generate_slides(
     req: SlidesGenerateRequest,
     db: Session,
@@ -30,6 +64,8 @@ async def generate_slides(
     persistence: Optional[SlidesGenerationPersistence] = None,
     stage_runner: Optional[StageRunner] = None,
     llm_provider: Optional[LLMProvider] = None,
+    *,
+    outline: list[dict] | None = None,
 ) -> SlidesGenerateResponse:
     persistence = persistence or SqlSlidesGenerationPersistence()
     # Gewählter Anbieter (OpenAI oder Ollama) für alle drei Stufen.
@@ -50,39 +86,24 @@ async def generate_slides(
         slide_count=req.slide_count,
     )
 
-    base_context = {
-        "topic": req.topic,
-        "slide_count": req.slide_count,
-        "language": req.language.value,
-        "context_text": req.context_text,
-        "upload_context": req.upload_context,
-        "content_mode": req.content_mode,
-        "freetext_min_words": FREETEXT_MIN_WORDS,
-        "freetext_max_words": FREETEXT_MAX_WORDS,
-    }
-
     cp = custom_prompts or {}
 
-    outline = await generate_valid_slides_outline(
-        db=db,
-        request_id=db_req.id,
-        language=req.language.value,
-        base_context=base_context,
-        expected_count=req.slide_count,
-        max_attempts=3,
-        custom_prompt=cp.get("SLIDES_OUTLINE"),
-        stage_runner=stage_runner,
-        llm_provider=llm_provider,
-    )
-    if on_progress:
-        on_progress(33, "Gliederung wird erstellt")
+    if outline is None:
+        outline = await generate_slides_outline(
+            req, db, db_req.id,
+            custom_prompt=cp.get("SLIDES_OUTLINE"),
+            stage_runner=stage_runner,
+            llm_provider=llm_provider,
+        )
+        if on_progress:
+            on_progress(33, "Gliederung wird erstellt")
 
     content = await generate_valid_slides_content(
         db=db,
         request_id=db_req.id,
         language=req.language.value,
         outline=outline,
-        base_context=base_context,
+        base_context=_slide_context(req),
         content_mode=req.content_mode,
         max_attempts=3,
         custom_prompt=cp.get("SLIDES_CONTENT"),

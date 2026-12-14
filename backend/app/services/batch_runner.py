@@ -9,7 +9,7 @@ from ..persistence.generation_repo import create_generation_request_db
 from ..models.generate_models import GenerateRequest
 from ..models.slides_models import SlidesGenerateRequest
 from .generation.orchestrator import generate_questions
-from .generation.slides_orchestrator import generate_slides
+from .generation.slides_orchestrator import generate_slides, generate_slides_outline
 
 BATCH_SIZE = 10
 BATCH_RETRY_MAX = 3
@@ -176,13 +176,7 @@ async def run_slide_batches(
     last_stage_label = "Initialisierung"
     # Einmal pro Auftrag: alle Batches und Wiederholungen nutzen denselben Anbieter.
     llm_provider = create_provider(req)
-    # Einmalig vor der Batch-Schleife berechnen, damit alle Batches dieselbe bereinigte Prompt-Map nutzen.
-    batch_custom_prompts = _custom_prompts_for_batch(
-        req.custom_prompts,
-        batch_total=n,
-        stage="SLIDES_OUTLINE",
-        count_placeholder="{{slide_count}}",
-    )
+    custom_prompts = req.custom_prompts or {}
 
     # Außerhalb der Retry-Schleife definiert, damit last_stage_label korrekt per nonlocal aktualisiert wird.
     def on_progress_wrapped(progress: int, stage_label: str) -> None:
@@ -208,30 +202,39 @@ async def run_slide_batches(
     else:
         shared_request_id = existing_request_id
 
-    for i, batch_size in enumerate(batches, start=1):
-        if i < start_batch:
-            continue
+    first_batch = max(1, start_batch)
+    if first_batch > n:
+        return accumulated_slides, shared_request_id
 
-        update_job(
-            db, job_id,
-            batch_current=i,
-            batch_total=n,
-            progress=0,
-        )
+    update_job(db, job_id, batch_current=first_batch, batch_total=n, progress=0)
+    outline = await generate_slides_outline(
+        req, db, shared_request_id,
+        custom_prompt=custom_prompts.get("SLIDES_OUTLINE"),
+        llm_provider=llm_provider,
+    )
+    on_progress_wrapped(33, "Gliederung wird erstellt")
+
+    for i, batch_size in enumerate(batches[first_batch - 1:], start=first_batch):
+        if i > first_batch:
+            update_job(db, job_id, batch_current=i, batch_total=n, progress=0)
+
+        offset = (i - 1) * BATCH_SIZE
+        batch_outline = outline[offset:offset + batch_size]
+        batch_req = req.model_copy(update={"slide_count": batch_size})
 
         last_error = None
 
         for attempt in range(1, BATCH_RETRY_MAX + 1):
             try:
-                batch_req = req.model_copy(update={"slide_count": batch_size})
                 response = await generate_slides(
                     batch_req,
                     db,
                     user_id=user_id,
                     on_progress=on_progress_wrapped,
                     existing_request_id=shared_request_id,
-                    custom_prompts=batch_custom_prompts,
+                    custom_prompts=custom_prompts,
                     llm_provider=llm_provider,
+                    outline=batch_outline,
                 )
 
                 accumulated_slides.extend(
