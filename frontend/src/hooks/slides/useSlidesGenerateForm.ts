@@ -4,6 +4,7 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
 import type { Language } from '../../types/generate';
 import type {
+  ContentMode,
   SlidesGenerateRequest,
   SlidesGenerateResponse,
 } from '../../types/slides';
@@ -31,6 +32,7 @@ export interface SlidesFormValues {
   topic: string;
   slideCount: string;
   language: Language;
+  contentMode: ContentMode;
   contextText: string;
   uploadContext: string;
   // KI-Auswahl (SCRUM-71), gleiche Regeln wie im Fragenformular.
@@ -42,6 +44,7 @@ const INITIAL_VALUES: SlidesFormValues = {
   topic: '',
   slideCount: '',
   language: 'de',
+  contentMode: 'bullets',
   contextText: '',
   uploadContext: '',
   provider: 'openai',
@@ -58,6 +61,7 @@ const toApiRequest = (
     topic: values.topic,
     slideCount: values.slideCount === '' ? '' : Number(values.slideCount),
     language: values.language,
+    contentMode: values.contentMode,
     ...(trimmedContext ? { contextText: trimmedContext } : {}),
     ...(values.uploadContext ? { uploadContext: values.uploadContext } : {}),
     ...(customPrompts ? { customPrompts } : {}),

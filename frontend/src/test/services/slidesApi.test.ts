@@ -28,6 +28,7 @@ describe('slidesApi', () => {
       topic: 'Neuronale Netze',
       slideCount: 5,
       language: 'de',
+      contentMode: 'bullets',
     });
 
     expect(result).toEqual(mockResponse);
@@ -39,6 +40,7 @@ describe('slidesApi', () => {
           topic: 'Neuronale Netze',
           language: 'de',
           slide_count: 5,
+          content_mode: 'bullets',
           provider: 'openai',
         }),
       }),
@@ -52,6 +54,7 @@ describe('slidesApi', () => {
       topic: 'Neuronale Netze',
       slideCount: 5,
       language: 'de',
+      contentMode: 'bullets',
       provider: 'ollama',
       model: 'qwen3:8b',
     });
@@ -59,6 +62,20 @@ describe('slidesApi', () => {
     const body = JSON.parse((fetch as any).mock.calls[0][1].body);
     expect(body.provider).toBe('ollama');
     expect(body.model).toBe('qwen3:8b');
+  });
+
+  it('generateSlides sendet den Freitext-Modus als content_mode', async () => {
+    mockJsonResponse({ job_id: 'slides-job-3', status: 'pending' });
+
+    await generateSlides({
+      topic: 'Neuronale Netze',
+      slideCount: 5,
+      language: 'de',
+      contentMode: 'freetext',
+    });
+
+    const body = JSON.parse((fetch as any).mock.calls[0][1].body);
+    expect(body.content_mode).toBe('freetext');
   });
 
   it('listDecks lädt archivierte Foliendecks', async () => {

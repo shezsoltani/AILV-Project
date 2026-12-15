@@ -22,6 +22,7 @@ export async function generateSlides(
     topic: request.topic,
     language: request.language,
     slide_count: toNumber(request.slideCount),
+    content_mode: request.contentMode,
     ...(request.contextText && { context_text: request.contextText }),
     ...(request.uploadContext && { upload_context: request.uploadContext }),
     ...(request.customPrompts && { custom_prompts: request.customPrompts }),

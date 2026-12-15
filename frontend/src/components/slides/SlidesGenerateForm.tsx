@@ -118,6 +118,24 @@ export const SlidesGenerateForm: React.FC<SlidesGenerateFormProps> = ({ form }) 
             <p className="form-error-message">{errors.language}</p>
           )}
         </div>
+
+        <div className="form-row">
+          <label className="form-label" htmlFor="slides-content-mode">
+            Inhaltsmodus
+          </label>
+          <select
+            id="slides-content-mode"
+            name="contentMode"
+            className="form-input"
+            value={formValues.contentMode}
+            onChange={handleInputChange}
+            onBlur={handleBlur}
+            disabled={isSubmitting}
+          >
+            <option value="bullets">Stichpunkte</option>
+            <option value="freetext">Freitext</option>
+          </select>
+        </div>
         </div>
 
         <div className="form-row">

@@ -6,6 +6,7 @@ const VALID_BASE: SlidesGenerateRequest = {
   topic: 'Einführung in TypeScript',
   slideCount: 10,
   language: 'de',
+  contentMode: 'bullets',
 };
 
 describe('slidesGenerateValidator – topic', () => {
@@ -89,6 +90,7 @@ describe('slidesGenerateValidator – gültige Gesamteingabe', () => {
         topic: 'Maschinelles Lernen',
         slideCount: 20,
         language: 'en',
+        contentMode: 'bullets',
         contextText: 'Etwas Kontext.',
       })
     ).toEqual({});

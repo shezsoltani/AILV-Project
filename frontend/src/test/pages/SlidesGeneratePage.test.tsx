@@ -350,6 +350,7 @@ describe('SlidesGeneratePage – Generierung und Jobs', () => {
       topic: 'Neuronale Netze',
       slideCount: 5,
       language: 'de',
+      contentMode: 'bullets',
       provider: 'openai',
       model: 'gpt-4o',
     });
@@ -376,6 +377,41 @@ describe('SlidesGeneratePage – Generierung und Jobs', () => {
     expect(screen.getByLabelText(/Thema/)).toHaveValue('Neuronale Netze');
     expect(screen.getByLabelText(/Anzahl Folien/)).toHaveValue('5');
     expect(screen.queryByRole('heading', { name: 'Erste Vorschau' })).not.toBeInTheDocument();
+  });
+});
+
+describe('SlidesGeneratePage – Inhaltsmodus', () => {
+  beforeEach(() => {
+    mockUseAuth.mockReset();
+    mockGenerateSlides.mockReset();
+    mockGetGenerationModels.mockReset();
+    mockGetGenerationModels.mockResolvedValue({ models: MODELS_ALL_AVAILABLE });
+    jobControls.reset();
+    loginAsUser();
+  });
+
+  it('wählt Stichpunkte vor und sendet bullets', async () => {
+    renderSlidesGeneratePage();
+
+    expect(screen.getByLabelText('Inhaltsmodus')).toHaveDisplayValue('Stichpunkte');
+    await startGeneration();
+
+    expect(mockGenerateSlides).toHaveBeenCalledWith(
+      expect.objectContaining({ contentMode: 'bullets' }),
+    );
+  });
+
+  it('sendet freetext, wenn Freitext ausgewählt ist', async () => {
+    renderSlidesGeneratePage();
+
+    const select = screen.getByLabelText('Inhaltsmodus');
+    fireEvent.change(select, { target: { value: 'freetext' } });
+    expect(select).toHaveDisplayValue('Freitext');
+    await startGeneration();
+
+    expect(mockGenerateSlides).toHaveBeenCalledWith(
+      expect.objectContaining({ contentMode: 'freetext' }),
+    );
   });
 });
 

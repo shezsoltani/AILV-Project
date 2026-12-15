@@ -49,7 +49,12 @@ export const SlidesGeneratePage: React.FC = () => {
       setCustomPrompts(undefined);
       setPreviewPrompts(null);
     },
-    [form.formValues.slideCount, form.formValues.topic, form.formValues.language]
+    [
+      form.formValues.slideCount,
+      form.formValues.topic,
+      form.formValues.language,
+      form.formValues.contentMode,
+    ]
   );
 
   useEffect(

@@ -1,10 +1,13 @@
 import type { Language } from './generate';
 import type { GenerationProvider } from '../services/generationModelsApi';
 
+export type ContentMode = 'bullets' | 'freetext';
+
 export interface SlidesGenerateRequest {
   topic: string;
   language: Language;
   slideCount: number | '';
+  contentMode: ContentMode;
   contextText?: string;
   uploadContext?: string;
   customPrompts?: Record<string, string>;
@@ -24,6 +27,7 @@ export interface SlideDraft {
   slide_type: string;
   title: string;
   bullets: string[];
+  body_text?: string | null;
   examples: string[];
 }
 
@@ -43,6 +47,7 @@ export interface DeckSlideItem {
   slide_type: string | null;
   title: string | null;
   bullets: string[];
+  body_text?: string | null;
   examples: string[];
   created_at: string | null;
 }
