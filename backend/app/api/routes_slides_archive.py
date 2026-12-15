@@ -46,7 +46,7 @@ def update_slides_archive_deck(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> DeckDetailResponse:
-    slides_data = [slide.dict() for slide in request.slides]
+    slides_data = [slide.model_dump() for slide in request.slides]
     return modify_deck(db=db, deck_id=deck_id, user_id=current_user.id, slides_data=slides_data)
 
 

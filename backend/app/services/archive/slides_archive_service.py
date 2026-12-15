@@ -38,7 +38,10 @@ def get_deck_with_slides(db: Session, deck_id: UUID, user_id: UUID) -> DeckDetai
     deck = get_slide_deck_by_id(db, deck_id, user_id)
     if not deck:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Deck not found")
+    return _deck_detail(deck)
 
+
+def _deck_detail(deck) -> DeckDetailResponse:
     return DeckDetailResponse(
         id=deck.id,
         request_id=deck.request_id,
@@ -51,6 +54,7 @@ def get_deck_with_slides(db: Session, deck_id: UUID, user_id: UUID) -> DeckDetai
                 slide_type=slide.slide_type,
                 title=slide.title,
                 bullets=slide.bullets or [],
+                body_text=getattr(slide, "body_text", None),
                 examples=slide.examples or [],
                 created_at=slide.created_at,
             )
@@ -74,22 +78,4 @@ def modify_deck(db: Session, deck_id: UUID, user_id: UUID, slides_data: list[dic
     deck = update_slide_deck_slides(db, deck_id, user_id, slides_data)
     if not deck:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Deck not found")
-        
-    return DeckDetailResponse(
-        id=deck.id,
-        request_id=deck.request_id,
-        name=deck.name,
-        created_at=deck.created_at,
-        slides=[
-            DeckSlideItem(
-                id=slide.id,
-                position=slide.position,
-                slide_type=slide.slide_type,
-                title=slide.title,
-                bullets=slide.bullets or [],
-                examples=slide.examples or [],
-                created_at=slide.created_at,
-            )
-            for slide in deck.slides
-        ],
-    )
+    return _deck_detail(deck)
