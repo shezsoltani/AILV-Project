@@ -129,6 +129,7 @@ describe('slidesApi', () => {
         slide_type: 'title',
         title: 'Titel',
         bullets: [],
+        body_text: 'Fließtext der Folie.',
         examples: [],
       },
     ];

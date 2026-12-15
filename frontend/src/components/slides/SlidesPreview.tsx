@@ -55,10 +55,15 @@ export const SlidesPreview: React.FC<SlidesPreviewProps> = ({ slides, isEditing,
     label: currentSlide.slide_type,
     modifier: 'slides-preview__frame--content',
   };
+  const isFreetext = typeof currentSlide.body_text === 'string';
   const progressPercent = ((currentIndex + 1) / slides.length) * 100;
 
   const handleTitleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     onSlideChange?.(currentIndex, { ...currentSlide, title: e.target.value });
+  };
+
+  const handleBodyTextChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    onSlideChange?.(currentIndex, { ...currentSlide, body_text: e.target.value });
   };
 
   const handleBulletChange = (idx: number, value: string) => {
@@ -118,6 +123,21 @@ export const SlidesPreview: React.FC<SlidesPreviewProps> = ({ slides, isEditing,
             <h2 className="slides-preview__title">{currentSlide.title}</h2>
           )}
 
+          {isFreetext && (
+            isEditing ? (
+              <textarea
+                className="slides-preview__input slides-preview__input--body"
+                aria-label="Freitext"
+                value={currentSlide.body_text ?? ''}
+                onChange={handleBodyTextChange}
+                rows={8}
+              />
+            ) : (
+              <p className="slides-preview__body-text">{currentSlide.body_text}</p>
+            )
+          )}
+
+          {!isFreetext && (
           <ul className="slides-preview__bullets">
             {currentSlide.bullets.map((bullet, idx) => (
               <li 
@@ -161,6 +181,7 @@ export const SlidesPreview: React.FC<SlidesPreviewProps> = ({ slides, isEditing,
               </li>
             )}
           </ul>
+          )}
 
           {(currentSlide.examples ?? []).length > 0 && (
             <ul className="slides-preview__examples" aria-label="Beispiele">

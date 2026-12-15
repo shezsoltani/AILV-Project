@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { SlidesPreview } from '../../components/slides';
 import type { SlideDraft } from '../../types/slides';
 
@@ -73,5 +73,55 @@ describe('SlidesPreview Component', () => {
     expect(screen.getByRole('heading', { name: 'Titel Folie 1' })).toHaveClass('slides-preview__title');
     expect(screen.getByRole('list')).toHaveClass('slides-preview__bullets');
     expect(screen.getByText('Bullet 1.1')).toBeInTheDocument();
+  });
+
+  it('zeigt bei Bullet-Folien weder Absatz noch Freitextfeld', () => {
+    render(<SlidesPreview slides={mockSlides} isEditing />);
+
+    expect(document.querySelector('.slides-preview__body-text')).toBeNull();
+    expect(screen.queryByLabelText('Freitext')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '+ Punkt hinzufügen' })).toBeInTheDocument();
+  });
+});
+
+describe('SlidesPreview Component – Freitext', () => {
+  const freetextSlides: SlideDraft[] = [
+    {
+      position: 1,
+      slide_type: 'content',
+      title: 'Freitextfolie',
+      bullets: [],
+      body_text: 'Erster Absatz.\nZweiter Absatz.',
+      examples: ['Ein Beispiel'],
+    },
+  ];
+
+  it('zeigt body_text als Absatz statt der Bullet-Liste', () => {
+    render(<SlidesPreview slides={freetextSlides} />);
+
+    const paragraph = document.querySelector('.slides-preview__body-text');
+    expect(paragraph?.tagName).toBe('P');
+    expect(paragraph?.textContent).toBe('Erster Absatz.\nZweiter Absatz.');
+    expect(document.querySelector('.slides-preview__bullets')).toBeNull();
+    expect(screen.getByText('Ein Beispiel')).toBeInTheDocument();
+  });
+
+  it('zeigt im Bearbeitungsmodus ein Textfeld ohne „Punkt hinzufügen“', () => {
+    render(<SlidesPreview slides={freetextSlides} isEditing />);
+
+    expect(screen.getByLabelText('Freitext')).toHaveValue('Erster Absatz.\nZweiter Absatz.');
+    expect(screen.queryByRole('button', { name: /Punkt hinzufügen/ })).not.toBeInTheDocument();
+  });
+
+  it('ruft onSlideChange mit neuem body_text auf', () => {
+    const onSlideChange = vi.fn();
+    render(<SlidesPreview slides={freetextSlides} isEditing onSlideChange={onSlideChange} />);
+
+    fireEvent.change(screen.getByLabelText('Freitext'), { target: { value: 'Neuer Text' } });
+
+    expect(onSlideChange).toHaveBeenCalledWith(0, {
+      ...freetextSlides[0],
+      body_text: 'Neuer Text',
+    });
   });
 });
