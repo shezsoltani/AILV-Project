@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from uuid import UUID
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from ..config import settings
@@ -242,6 +243,8 @@ async def run_slide_batches(
             except JobCancelledError:
                 raise
             except Exception as e:
+                if isinstance(e, SQLAlchemyError):
+                    db.rollback()
                 last_error = e
 
                 if attempt < BATCH_RETRY_MAX:

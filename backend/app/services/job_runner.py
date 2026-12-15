@@ -130,6 +130,7 @@ async def run_slides_job(
     except JobCancelledError:
         return
     except Exception as e:
+        db.rollback()
         update_job(
             db,
             job_id,
