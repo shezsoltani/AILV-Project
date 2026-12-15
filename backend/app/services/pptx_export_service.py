@@ -5,7 +5,7 @@ from typing import Any
 
 from pptx import Presentation
 from pptx.util import Inches, Pt, Emu
-from pptx.enum.text import PP_ALIGN
+from pptx.enum.text import MSO_AUTO_SIZE, PP_ALIGN
 from pptx.dml.color import RGBColor
 
 # Formatierungskonstanten – analog zu slides.css
@@ -254,18 +254,26 @@ class _SlidePPTX:
         line.fill.fore_color.rgb = RGBColor(0xDB, 0xE5, 0xF9)
         line.line.fill.background()
 
-        # Bullets mit Marker und optionale Examples in den Body-Bereich schreiben
+        body_text: str | None = slide_data.get("body_text")
         bullets: list[str] = slide_data.get("bullets") or []
         examples: list[str] = slide_data.get("examples") or []
-        if bullets or examples:
+        if body_text or bullets or examples:
             body_top = line_top + Inches(0.35)
             body_box = _add_textbox(
                 slide, title_left, body_top, _CONTENT_WIDTH, _SLIDE_HEIGHT - body_top - Inches(0.7),
             )
             body_tf = body_box.text_frame
             body_tf.word_wrap = True
-            for bullet in bullets:
-                _add_bullet_paragraph(body_tf, bullet, font_size=_BULLET_SIZE, color=_TEXT_SECONDARY, show_marker=True)
+            if body_text:
+                body_tf.auto_size = MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
+                body_tf.text = body_text
+                for paragraph in body_tf.paragraphs:
+                    paragraph.alignment = PP_ALIGN.LEFT
+                    paragraph.font.size = _BULLET_SIZE
+                    paragraph.font.color.rgb = _TEXT_SECONDARY
+            else:
+                for bullet in bullets:
+                    _add_bullet_paragraph(body_tf, bullet, font_size=_BULLET_SIZE, color=_TEXT_SECONDARY, show_marker=True)
             for i, example in enumerate(examples):
                 _add_example_paragraph(body_tf, example, first=(i == 0))
 

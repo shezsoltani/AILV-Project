@@ -187,6 +187,7 @@ def export_archive_pptx(
             "slide_type": s.slide_type or "content",
             "title": s.title or "",
             "bullets": s.bullets or [],
+            "body_text": s.body_text,
             "examples": s.examples or [],
         }
         for s in deck.slides

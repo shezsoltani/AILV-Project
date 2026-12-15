@@ -11,6 +11,9 @@ import io
 from pathlib import Path
 
 from pptx import Presentation
+from pptx.enum.text import MSO_AUTO_SIZE
+
+from app.models.slides_models import FREETEXT_MAX_WORDS
 
 from app.services.pptx_export_service import build_slides_pptx
 
@@ -187,3 +190,39 @@ class TestPptxNoProjectFiles:
 
         after = {p.name for p in Path.cwd().iterdir()}
         assert after == before
+
+
+class TestFreetextExport:
+    def test_freetext_and_examples_share_one_box_without_bullets(self):
+        body = "Ein Primärschlüssel identifiziert einen Datensatz eindeutig.\nEr besteht aus einer oder mehreren Spalten."
+        example = "id in der Tabelle students"
+        prs = _open_pptx(build_slides_pptx([
+            _content_slide(body_text=body, bullets=["Überholter Stichpunkt"], examples=[example]),
+        ], TOPIC))
+        slide = prs.slides[0]
+        boxes = [shape for shape in slide.shapes if shape.has_text_frame and body in shape.text]
+        assert len(boxes) == 1
+        assert boxes[0].text == f"{body}\nBsp.: {example}"
+        assert "Überholter Stichpunkt" not in "\n".join(_slide_texts(slide))
+
+    def test_maximum_length_text_has_fixed_wrapped_area(self):
+        sentence = "Relationale Datenbanken verbinden Tabellen über gemeinsame Schlüssel und sichern referenzielle Integrität."
+        words = sentence.split() * FREETEXT_MAX_WORDS
+        body = " ".join(words[:FREETEXT_MAX_WORDS])
+        prs = _open_pptx(build_slides_pptx([_content_slide(body_text=body)], TOPIC))
+        slide = prs.slides[0]
+        box = next(shape for shape in slide.shapes if shape.has_text_frame and body in shape.text)
+        footer = next(shape for shape in slide.shapes if shape.has_text_frame and shape.text == "AI-LV Assistant")
+
+        assert box.text.startswith(body + "\nBsp.: ")
+        assert box.text_frame.word_wrap is True
+        assert box.text_frame.auto_size == MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
+        assert 0 < box.left < box.left + box.width <= prs.slide_width
+        assert 0 < box.top < box.top + box.height <= footer.top < prs.slide_height
+
+    def test_null_body_text_preserves_bullet_layout(self):
+        original = _content_slide()
+        with_null = {**original, "body_text": None}
+        first = _open_pptx(build_slides_pptx([original], TOPIC)).slides[0]
+        second = _open_pptx(build_slides_pptx([with_null], TOPIC)).slides[0]
+        assert first.shapes._spTree.xml == second.shapes._spTree.xml
