@@ -2,6 +2,19 @@ import os
 from dataclasses import dataclass, field
 from typing import Optional
 
+
+def _read_batch_size(name: str, maximum: int) -> int:
+    value = os.getenv(name, "10")
+    message = f"{name} must be an integer between 1 and {maximum}; got {value!r}."
+    try:
+        size = int(value)
+    except ValueError as exc:
+        raise RuntimeError(message) from exc
+    if not 1 <= size <= maximum:
+        raise RuntimeError(message)
+    return size
+
+
 @dataclass
 class Settings:
     """Zentrale Konfiguration für die Anwendung."""
@@ -36,6 +49,8 @@ class Settings:
     forgot_password_rate_limit_per_ip: int = 10
     reset_password_rate_limit_per_ip: int = 10
     trust_proxy_headers: bool = False
+    question_batch_size: int = 10
+    slide_batch_size: int = 10
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -105,6 +120,8 @@ class Settings:
             ollama_base_url=os.getenv("OLLAMA_BASE_URL", "http://host.docker.internal:11434").rstrip("/"),
             ollama_models=tuple(m.strip() for m in os.getenv("OLLAMA_MODELS", "qwen3:8b").split(",") if m.strip()),
             ollama_timeout_seconds=float(os.getenv("OLLAMA_TIMEOUT_SECONDS", "120")),
+            question_batch_size=_read_batch_size("QUESTION_BATCH_SIZE", 50),
+            slide_batch_size=_read_batch_size("SLIDE_BATCH_SIZE", 30),
         )
 
 # Zentrale Settings-Instanz, importierbar via: from app.config import settings

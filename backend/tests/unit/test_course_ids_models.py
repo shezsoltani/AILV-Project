@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from app.models.finalization_models import FinalizeQuestionsRequest
 from app.models.generate_models import GenerateRequest
-from app.services.batch_runner import BATCH_SIZE, _compute_batches
+from app.services.batch_runner import _compute_batches
 
 
 def _generate_request(**overrides):
@@ -58,10 +58,10 @@ class TestGenerateRequestCourseIds:
     def test_selection_is_kept_for_every_batch(self):
         """batch_runner erzeugt je Batch eine Kopie mit geänderter Anzahl."""
         first, second = uuid4(), uuid4()
-        req = _generate_request(count=BATCH_SIZE * 2 + 3, course_ids=[first, second])
+        req = _generate_request(count=23, course_ids=[first, second])
 
         batch_requests = [
-            req.model_copy(update={"count": size}) for size in _compute_batches(req.count)
+            req.model_copy(update={"count": size}) for size in _compute_batches(req.count, batch_size=10)
         ]
 
         assert len(batch_requests) == 3

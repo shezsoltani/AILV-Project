@@ -8,11 +8,13 @@ noch LLM noch Netzwerk benötigt.
 """
 
 import json
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
 import pytest
 
+from app.config import Settings
+from app.models.generate_models import GenerateRequest
 from app.models.slides_models import SlidesGenerateRequest
 from app.services import batch_runner
 from app.services.generation import (
@@ -26,7 +28,6 @@ from fakes.fake_stage_runner import FakeStageRunner
 from fakes.progress_recorder import ProgressRecorder
 
 from app.services.batch_runner import (
-    BATCH_SIZE,
     _compute_batches,
     _custom_prompts_for_batch,
 )
@@ -36,111 +37,50 @@ from app.services.batch_runner import (
 # _compute_batches – Batch-Aufteilung
 # ---------------------------------------------------------------------------
 
-class TestComputeBatches:
-    """Testet _compute_batches(total) für alle relevanten Mengen."""
+@pytest.mark.parametrize(("total", "size", "expected"), [
+    (0, 10, []),
+    (1, 10, [1]),
+    (7, 10, [7]),
+    (10, 10, [10]),
+    (11, 10, [10, 1]),
+    (20, 10, [10, 10]),
+    (57, 10, [10, 10, 10, 10, 10, 7]),
+    (11, 4, [4, 4, 3]),
+    (5, 1, [1, 1, 1, 1, 1]),
+    (30, 30, [30]),
+    (51, 50, [50, 1]),
+])
+def test_compute_batches(total, size, expected):
+    assert _compute_batches(total, size) == expected
 
-    # --- Summe entspricht immer der angeforderten Gesamtmenge ---
 
-    def test_sum_equals_total_for_small_amount(self):
-        total = BATCH_SIZE - 1
-        assert sum(_compute_batches(total)) == total
+def test_batch_settings_default_and_override(monkeypatch):
+    monkeypatch.delenv("QUESTION_BATCH_SIZE", raising=False)
+    monkeypatch.delenv("SLIDE_BATCH_SIZE", raising=False)
+    default = Settings.from_env()
+    assert (default.question_batch_size, default.slide_batch_size) == (10, 10)
 
-    def test_sum_equals_total_for_exact_batch_size(self):
-        assert sum(_compute_batches(BATCH_SIZE)) == BATCH_SIZE
+    monkeypatch.setenv("QUESTION_BATCH_SIZE", "50")
+    monkeypatch.setenv("SLIDE_BATCH_SIZE", "1")
+    configured = Settings.from_env()
+    assert (configured.question_batch_size, configured.slide_batch_size) == (50, 1)
 
-    def test_sum_equals_total_for_just_above_batch_size(self):
-        total = BATCH_SIZE + 1
-        assert sum(_compute_batches(total)) == total
 
-    def test_sum_equals_total_for_two_full_batches(self):
-        total = BATCH_SIZE * 2
-        assert sum(_compute_batches(total)) == total
+@pytest.mark.parametrize(("name", "maximum"), [
+    ("QUESTION_BATCH_SIZE", 50),
+    ("SLIDE_BATCH_SIZE", 30),
+])
+@pytest.mark.parametrize("value", ["", "abc", "1.5", "0", "-1", "51"])
+def test_invalid_batch_settings_fail_at_startup(monkeypatch, name, maximum, value):
+    monkeypatch.setenv(name, value)
+    with pytest.raises(RuntimeError, match=rf"{name} must be an integer between 1 and {maximum}"):
+        Settings.from_env()
 
-    def test_sum_equals_total_for_two_full_batches_with_remainder(self):
-        total = BATCH_SIZE * 2 + 3
-        assert sum(_compute_batches(total)) == total
 
-    def test_sum_equals_total_for_large_amount(self):
-        total = BATCH_SIZE * 5 + 7
-        assert sum(_compute_batches(total)) == total
-
-    # --- Kein Batch überschreitet BATCH_SIZE ---
-
-    def test_no_batch_exceeds_batch_size_for_small_amount(self):
-        assert all(b <= BATCH_SIZE for b in _compute_batches(BATCH_SIZE - 1))
-
-    def test_no_batch_exceeds_batch_size_for_exact_batch_size(self):
-        assert all(b <= BATCH_SIZE for b in _compute_batches(BATCH_SIZE))
-
-    def test_no_batch_exceeds_batch_size_for_multiple_full_batches(self):
-        assert all(b <= BATCH_SIZE for b in _compute_batches(BATCH_SIZE * 3))
-
-    def test_no_batch_exceeds_batch_size_with_remainder(self):
-        assert all(b <= BATCH_SIZE for b in _compute_batches(BATCH_SIZE * 2 + 5))
-
-    # --- Anzahl der Batches ---
-
-    def test_single_batch_for_amount_below_batch_size(self):
-        assert len(_compute_batches(1)) == 1
-        assert len(_compute_batches(BATCH_SIZE - 1)) == 1
-
-    def test_single_batch_for_exact_batch_size(self):
-        assert len(_compute_batches(BATCH_SIZE)) == 1
-
-    def test_two_batches_for_just_above_batch_size(self):
-        assert len(_compute_batches(BATCH_SIZE + 1)) == 2
-
-    def test_two_batches_for_two_full_batches(self):
-        assert len(_compute_batches(BATCH_SIZE * 2)) == 2
-
-    def test_three_batches_for_two_full_batches_with_remainder(self):
-        assert len(_compute_batches(BATCH_SIZE * 2 + 1)) == 3
-
-    # --- Batchgrößen ---
-
-    def test_small_amount_produces_single_batch_with_correct_size(self):
-        total = BATCH_SIZE - 3
-        batches = _compute_batches(total)
-        assert batches == [total]
-
-    def test_exact_batch_size_produces_single_full_batch(self):
-        assert _compute_batches(BATCH_SIZE) == [BATCH_SIZE]
-
-    def test_just_above_batch_size_splits_into_full_and_remainder(self):
-        batches = _compute_batches(BATCH_SIZE + 1)
-        assert batches[0] == BATCH_SIZE
-        assert batches[1] == 1
-
-    def test_two_full_batches_have_correct_sizes(self):
-        assert _compute_batches(BATCH_SIZE * 2) == [BATCH_SIZE, BATCH_SIZE]
-
-    def test_two_full_batches_with_remainder_have_correct_sizes(self):
-        remainder = 3
-        batches = _compute_batches(BATCH_SIZE * 2 + remainder)
-        assert batches[:2] == [BATCH_SIZE, BATCH_SIZE]
-        assert batches[2] == remainder
-
-    def test_remainder_is_last_batch(self):
-        remainder = BATCH_SIZE - 1
-        batches = _compute_batches(BATCH_SIZE + remainder)
-        assert batches[-1] == remainder
-
-    def test_batches_returns_list_type(self):
-        assert isinstance(_compute_batches(BATCH_SIZE), list)
-
-    def test_single_item_total(self):
-        assert _compute_batches(1) == [1]
-
-    # --- BATCH_SIZE wird aus dem Modul gelesen, nicht hartcodiert ---
-
-    def test_batch_size_constant_is_used_for_splitting(self):
-        """Sichert, dass die Tests auf BATCH_SIZE basieren, nicht auf dem Wert 10."""
-        batches = _compute_batches(BATCH_SIZE)
-        assert len(batches) == 1
-        assert batches[0] == BATCH_SIZE
-
-        batches = _compute_batches(BATCH_SIZE + 1)
-        assert len(batches) == 2
+def test_slide_batch_size_above_30_is_rejected(monkeypatch):
+    monkeypatch.setenv("SLIDE_BATCH_SIZE", "31")
+    with pytest.raises(RuntimeError, match="SLIDE_BATCH_SIZE must be an integer between 1 and 30"):
+        Settings.from_env()
 
 
 # ---------------------------------------------------------------------------
@@ -291,7 +231,9 @@ def slide_batch_io(monkeypatch):
     return persistence, update_job
 
 
-async def _run_slide_batches(slide_count, monkeypatch, slide_batch_io, *, retry_last=False):
+async def _run_slide_batches(slide_count, monkeypatch, slide_batch_io, *, batch_size=10, retry_last=False):
+    monkeypatch.setattr(batch_runner.settings, "slide_batch_size", batch_size)
+    monkeypatch.setattr(batch_runner.settings, "question_batch_size", 50)
     persistence, update_job = slide_batch_io
     outline = [
         {"position": position, "slide_type": "content", "title": f"Folie {position}"}
@@ -299,7 +241,7 @@ async def _run_slide_batches(slide_count, monkeypatch, slide_batch_io, *, retry_
     ]
     outline[0]["slide_type"] = "title"
     outline[-1]["slide_type"] = "closing"
-    chunks = [outline[i:i + BATCH_SIZE] for i in range(0, slide_count, BATCH_SIZE)]
+    chunks = [outline[i:i + batch_size] for i in range(0, slide_count, batch_size)]
     responses = [json.dumps(outline)]
     for index, chunk in enumerate(chunks):
         if retry_last and index == len(chunks) - 1:
@@ -376,3 +318,24 @@ async def test_slide_batches_share_one_outline(slide_count, monkeypatch, slide_b
 
 async def test_slide_batch_retry_reuses_outline_slice(monkeypatch, slide_batch_io):
     await _run_slide_batches(11, monkeypatch, slide_batch_io, retry_last=True)
+
+
+@pytest.mark.parametrize("batch_size", [1, 4, 30])
+async def test_slides_use_configured_batch_size(batch_size, monkeypatch, slide_batch_io):
+    await _run_slide_batches(11, monkeypatch, slide_batch_io, batch_size=batch_size)
+
+
+async def test_questions_use_question_batch_size(monkeypatch):
+    monkeypatch.setattr(batch_runner.settings, "question_batch_size", 4)
+    monkeypatch.setattr(batch_runner.settings, "slide_batch_size", 2)
+    monkeypatch.setattr(batch_runner, "create_provider", Mock())
+    monkeypatch.setattr(batch_runner, "update_job", Mock())
+    generate = AsyncMock(return_value=Mock(questions=[]))
+    monkeypatch.setattr(batch_runner, "generate_questions", generate)
+
+    await batch_runner.run_question_batches(
+        uuid4(), GenerateRequest(topic="Datenbanken", count=11), uuid4(),
+        db=None, on_progress=Mock(), existing_request_id=uuid4(),
+    )
+
+    assert [call.args[0].count for call in generate.await_args_list] == [4, 4, 3]

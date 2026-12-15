@@ -3,6 +3,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from ..config import settings
 from .llm_selection import create_provider
 from ..persistence.job_repository import update_job
 from ..persistence.generation_repo import create_generation_request_db
@@ -11,7 +12,6 @@ from ..models.slides_models import SlidesGenerateRequest
 from .generation.orchestrator import generate_questions
 from .generation.slides_orchestrator import generate_slides, generate_slides_outline
 
-BATCH_SIZE = 10
 BATCH_RETRY_MAX = 3
 
 
@@ -40,10 +40,9 @@ def _custom_prompts_for_batch(
     return resolved
 
 
-def _compute_batches(total: int) -> list[int]:
-    full = total // BATCH_SIZE
-    remainder = total % BATCH_SIZE
-    batches = [BATCH_SIZE] * full
+def _compute_batches(total: int, batch_size: int) -> list[int]:
+    full, remainder = divmod(total, batch_size)
+    batches = [batch_size] * full
     if remainder:
         batches.append(remainder)
     return batches
@@ -64,7 +63,7 @@ async def run_question_batches(
     if accumulated_questions is None:
         accumulated_questions = []
 
-    batches = _compute_batches(req.count)
+    batches = _compute_batches(req.count, settings.question_batch_size)
     n = len(batches)
     last_stage_label = "Initialisierung"
     # Einmalig vor der Batch-Schleife berechnen, damit alle Batches dieselbe bereinigte Prompt-Map nutzen.
@@ -171,7 +170,8 @@ async def run_slide_batches(
     if accumulated_slides is None:
         accumulated_slides = []
 
-    batches = _compute_batches(req.slide_count)
+    slide_batch_size = settings.slide_batch_size
+    batches = _compute_batches(req.slide_count, slide_batch_size)
     n = len(batches)
     last_stage_label = "Initialisierung"
     # Einmal pro Auftrag: alle Batches und Wiederholungen nutzen denselben Anbieter.
@@ -218,7 +218,7 @@ async def run_slide_batches(
         if i > first_batch:
             update_job(db, job_id, batch_current=i, batch_total=n, progress=0)
 
-        offset = (i - 1) * BATCH_SIZE
+        offset = (i - 1) * slide_batch_size
         batch_outline = outline[offset:offset + batch_size]
         batch_req = req.model_copy(update={"slide_count": batch_size})
 
