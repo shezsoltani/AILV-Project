@@ -1,10 +1,10 @@
-from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, UploadFile, File
 from sqlalchemy.orm import Session
 
 from ..models.upload_models import PDFUploadResponse
 from ..services.context_upload.document_service import store_document
 from ..services.context_upload.pdf_service import extract_text_from_pdf
-from ..core.exceptions import PDFEncryptedError, PDFExtractionError,  UploadInvalidTypeError, UploadFileTooLargeError
+from ..core.exceptions import UploadInvalidTypeError, UploadFileTooLargeError
 from ..core.auth_utils import get_current_user
 from ..db import get_db
 from ..models.sql_models import User

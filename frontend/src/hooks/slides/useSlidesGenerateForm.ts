@@ -261,6 +261,7 @@ export function useSlidesGenerateForm(
         base.setSubmitError('Ungültiges Ergebnisformat vom Job-Status.');
       }
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- base ist bei jedem Rendern neu und würde das Ergebnis erneut übernehmen
     [slidesJob, props.onSuccess]
   );
 

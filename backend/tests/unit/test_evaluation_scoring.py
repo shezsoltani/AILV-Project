@@ -155,13 +155,17 @@ async def test_embedder_sends_model_and_texts_and_returns_vectors():
 
 
 async def test_embedder_missing_model_names_the_pull_command():
-    handler = lambda request: httpx.Response(404, json={"error": "model not found"})
+    def handler(request):
+        return httpx.Response(404, json={"error": "model not found"})
+
     with pytest.raises(EmbeddingUnavailableError, match="ollama pull nomic-embed-text"):
         await _embedder(handler).embed(["a", "b"])
 
 
 async def test_embedder_server_error():
-    handler = lambda request: httpx.Response(500, text="boom")
+    def handler(request):
+        return httpx.Response(500, text="boom")
+
     with pytest.raises(EmbeddingUnavailableError, match="HTTP 500"):
         await _embedder(handler).embed(["a", "b"])
 
@@ -191,13 +195,17 @@ async def test_embedder_timeout():
     {"embeddings": "kaputt"},
 ])
 async def test_embedder_rejects_invalid_responses(payload):
-    handler = lambda request: httpx.Response(200, json=payload)
+    def handler(request):
+        return httpx.Response(200, json=payload)
+
     with pytest.raises(EmbeddingUnavailableError, match="ungültige Embeddings"):
         await _embedder(handler).embed(["a", "b"])
 
 
 async def test_embedder_rejects_non_json():
-    handler = lambda request: httpx.Response(200, text="<html>")
+    def handler(request):
+        return httpx.Response(200, text="<html>")
+
     with pytest.raises(EmbeddingUnavailableError, match="ungültige Embeddings"):
         await _embedder(handler).embed(["a", "b"])
 

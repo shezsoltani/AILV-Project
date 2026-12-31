@@ -30,11 +30,11 @@ function renderPage() {
 describe('SlidesArchivePage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (coursesApi.listCourses as any).mockResolvedValue([{ id: 'course-a', name: 'Algorithmen', created_at: '', question_count: 0 }]);
+    vi.mocked(coursesApi.listCourses).mockResolvedValue([{ id: 'course-a', name: 'Algorithmen', created_at: '', question_count: 0 }]);
   });
 
   it('lädt und zeigt archivierte Foliendecks an', async () => {
-    (slidesApi.listDecks as any).mockResolvedValue({ decks: [mockDeck] });
+    vi.mocked(slidesApi.listDecks).mockResolvedValue({ decks: [mockDeck] });
 
     renderPage();
 
@@ -49,7 +49,7 @@ describe('SlidesArchivePage', () => {
   });
 
   it('zeigt Empty-State, wenn keine Decks vorhanden sind', async () => {
-    (slidesApi.listDecks as any).mockResolvedValue({ decks: [] });
+    vi.mocked(slidesApi.listDecks).mockResolvedValue({ decks: [] });
 
     renderPage();
 
@@ -59,7 +59,7 @@ describe('SlidesArchivePage', () => {
   });
 
   it('stellt Ladefehler sichtbar dar', async () => {
-    (slidesApi.listDecks as any).mockRejectedValue(
+    vi.mocked(slidesApi.listDecks).mockRejectedValue(
       new Error('Foliendecks konnten nicht geladen werden.'),
     );
 
@@ -73,7 +73,7 @@ describe('SlidesArchivePage', () => {
   });
 
   it('filtert Decks nach LV und nach ohne LV', async () => {
-    (slidesApi.listDecks as any).mockResolvedValue({ decks: [
+    vi.mocked(slidesApi.listDecks).mockResolvedValue({ decks: [
       { ...mockDeck, course_ids: ['course-a'] },
       { ...mockDeck, id: 'deck-general', name: 'Allgemeines Deck', course_ids: [] },
     ] });

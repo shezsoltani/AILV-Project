@@ -4,11 +4,14 @@
 
 ```bash
 # in backend/, Docker muss laufen
+pip install "$(grep '^ruff==' requirements-dev.txt)"   # einmalig
+ruff check .
 docker compose -f compose.test.yml run --build --rm tests
 
 # in frontend/
 npm ci
-npx tsc --noEmit
+npm run lint
+npm run typecheck
 VITE_API_BASE=http://ailv-test.invalid npm test -- --run
 VITE_API_BASE=http://ailv-test.invalid npm run build
 ```
@@ -59,6 +62,29 @@ VITE_API_BASE=http://ailv-test.invalid npm test -- --run --coverage
 
 `jsdom` berechnet kein Layout. Änderungen an der Darstellung deshalb zusätzlich im Browser ansehen, auch schmal und im dunklen Design.
 
+## E2E
+
+Die Tests in `e2e/tests/` bedienen die Anwendung mit Playwright im Browser. Sie laufen gegen den Stack aus `docker-compose.prod.yml`. `docker-compose.e2e.yml` ergänzt dafür `e2e/fake_ollama.py`, das statt eines Modells feste Antworten liefert.
+
+```bash
+# im Hauptordner (Windows: Git Bash), Docker muss laufen
+STACK="docker compose --env-file e2e/test.env -f docker-compose.prod.yml -f docker-compose.e2e.yml"
+$STACK up -d --build --wait
+
+cd e2e
+npm ci
+npx playwright install --only-shell chromium   # einmalig
+npm test
+npx playwright show-report
+
+# danach wieder im Hauptordner: Stack samt Testdaten entfernen
+$STACK down -v
+```
+
+- Die Anwendung läuft dabei unter `http://localhost:8090`, getrennt von der Entwicklungsumgebung und ohne die eigene `.env`.
+- Der Ersatz erkennt die Stufe am Text der Prompt-Vorlage. Eine geänderte Vorlage oder neue Stufe braucht deshalb auch dort eine Antwort.
+- Nicht abgedeckt sind das Ersetzen von Duplikaten und das Überarbeiten einzelner Fragen und Folien.
+
 ## Neue Tests
 
 - Jede Verhaltensänderung bekommt einen Test für Normalfall, Fehlerfall und den Grenzfall aus dem Ticket.
@@ -73,13 +99,17 @@ Fixtures und Fakes beschreibt [`backend/tests/README.md`](../backend/tests/READM
 
 ## CI
 
-Bei jedem Push laufen auf GitHub Actions zwei Jobs, siehe [`ci.yml`](../.github/workflows/ci.yml):
+Die Jobs auf GitHub Actions, siehe [`ci.yml`](../.github/workflows/ci.yml):
 
-| Check | Inhalt |
-|---|---|
-| `Backend Tests` | alle Backend-Tests mit PostgreSQL |
-| `Frontend Tests & Build` | Vitest und Produktions-Build |
+| Check | Wann | Inhalt |
+|---|---|---|
+| `Lint & Typecheck` | jeder Push | Ruff, ESLint und `tsc` |
+| `Backend Tests` | nach `Lint & Typecheck` | alle Backend-Tests mit PostgreSQL |
+| `Frontend Tests & Build` | nach `Lint & Typecheck` | Vitest und Produktions-Build |
+| `E2E Tests` | nach beiden Test-Jobs | Playwright gegen den Produktions-Stack |
+| `Security Scan` | Push auf `main` und jeden Montag | Snyk für Abhängigkeiten, Code und Images |
 
-- Die Typprüfung mit `tsc` läuft in der CI nicht, also vor dem Commit lokal ausführen.
+- `Security Scan` braucht das Repository-Secret `SNYK_TOKEN` und wird ab Schweregrad `high` rot. Befunde im eigenen Code erscheinen nur als Anzahl, weil das Log öffentlich ist. Die Details zeigt `snyk code test` lokal.
+- Schlägt ein E2E-Test fehl, liegen Bericht, Screenshots und Trace unter „Artifacts“. Den Trace öffnet `npx playwright show-trace <Datei>`.
 - Geprüft wird der Branch, nicht das Ergebnis des Merges. Vor dem Merge deshalb `main` in den Branch holen.
 - Anzahl, Fehler und Testabdeckung stehen im Lauf unter „Summary“, die Berichte unter „Artifacts“.

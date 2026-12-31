@@ -18,7 +18,7 @@ describe('exportApi', () => {
   });
 
   function mockOkBlobResponse() {
-    (fetch as any).mockResolvedValue({
+    vi.mocked(fetch, { partial: true }).mockResolvedValue({
       ok: true,
       status: 200,
       blob: () => Promise.resolve(new Blob(['export-data'])),
@@ -108,12 +108,12 @@ describe('exportApi', () => {
 
     await exportArchiveAsPdf('req-1');
 
-    const requestOptions = (fetch as any).mock.calls[0][1];
-    expect(requestOptions.headers.Authorization).toBe('Bearer token-123');
+    const requestOptions = vi.mocked(fetch).mock.calls[0][1];
+    expect(new Headers(requestOptions?.headers).get('Authorization')).toBe('Bearer token-123');
   });
 
   it('wirft einen Fehler, wenn der Export fehlschlägt', async () => {
-    (fetch as any).mockResolvedValue({
+    vi.mocked(fetch, { partial: true }).mockResolvedValue({
       ok: false,
       status: 500,
       json: () => Promise.resolve({ detail: 'Export fehlgeschlagen.' }),

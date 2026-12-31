@@ -219,8 +219,6 @@ async def test_invalid_llm_response_retries_and_succeeds(
     monkeypatch,
 ):
     owner, _ = two_users
-    username = owner["user"].username
-    email = owner["user"].email
     collection = finalized_archive_factory(owner["user"])
     request_id = collection["request_id"]
 
@@ -252,8 +250,6 @@ async def test_final_llm_failure_fails_job_without_leftover_drafts(
     monkeypatch,
 ):
     owner, _ = two_users
-    username = owner["user"].username
-    email = owner["user"].email
     collection = finalized_archive_factory(owner["user"])
     request_id = collection["request_id"]
 

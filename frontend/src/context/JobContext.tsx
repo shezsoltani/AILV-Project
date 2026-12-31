@@ -172,6 +172,7 @@ export function JobContextProvider({ children }: JobContextProviderProps) {
         window.clearTimeout(timeoutId);
       };
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- activeJob ändert sich mit jeder Antwort und würde die Abfrage neu starten
     [trackedJob]
   );
 

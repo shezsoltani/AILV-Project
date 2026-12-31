@@ -35,14 +35,14 @@ describe('SlidesDeckDetailPage – LV-Zuordnung', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    (coursesApi.listCourses as any).mockResolvedValue([
+    vi.mocked(coursesApi.listCourses).mockResolvedValue([
       { id: 'course-a', name: 'Algorithmen', created_at: '', question_count: 0 },
     ]);
-    (slidesHook.useDeckDetail as any).mockReturnValue({
+    vi.mocked(slidesHook.useDeckDetail).mockReturnValue({
       deck, isLoading: false, error: null, isDeleteDialogOpen: false, isDeleting: false,
       isUpdating: false, updateSuccess: false, setIsDeleteDialogOpen: vi.fn(),
       handleDeleteConfirm: vi.fn(), handleUpdateDeck: vi.fn(), handleUpdateCourses,
-      handleBack: vi.fn(),
+      handleRename: vi.fn(), handleBack: vi.fn(),
     });
   });
 
@@ -51,7 +51,7 @@ describe('SlidesDeckDetailPage – LV-Zuordnung', () => {
     expect(screen.queryByRole('button', { name: /^Unterlage/ })).not.toBeInTheDocument();
     unmount();
 
-    (slidesHook.useDeckDetail as any).mockReturnValue({
+    vi.mocked(slidesHook.useDeckDetail).mockReturnValue({
       ...slidesHook.useDeckDetail('deck-1'), deck: { ...deck, document_name: 'skript.pdf' },
     });
     renderDeckPage();
@@ -75,9 +75,9 @@ describe('SlidesDeckDetailPage – LV-Zuordnung', () => {
     const slide = {
       id: 'slide-1', position: 1, slide_type: 'content', title: 'Freitextfolie',
       bullets: [], body_text: 'Originaltext', examples: [], created_at: null,
-      layout: 'question', columns: [], notes: 'Lösung erklären',
+      layout: 'question' as const, columns: [], notes: 'Lösung erklären',
     };
-    (slidesHook.useDeckDetail as any).mockReturnValue({
+    vi.mocked(slidesHook.useDeckDetail).mockReturnValue({
       ...slidesHook.useDeckDetail('deck-1'),
       deck: { ...deck, slides: [slide] },
       handleUpdateDeck,

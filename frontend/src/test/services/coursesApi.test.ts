@@ -16,7 +16,7 @@ function jsonResponse(status: number, body: unknown) {
     ok: status >= 200 && status < 300,
     status,
     statusText: 'status',
-    headers: new Map([['content-type', 'application/json']]),
+    headers: new Headers([['content-type', 'application/json']]),
     text: () => Promise.resolve(JSON.stringify(body)),
   };
 }
@@ -41,13 +41,13 @@ describe('coursesApi', () => {
   });
 
   function lastCall() {
-    const [url, options] = (fetch as any).mock.calls[0];
+    const [url, options] = vi.mocked(fetch).mock.calls[0];
     return { url: url as string, options: options as RequestInit };
   }
 
   it('listCourses lädt die LVs mit GET /api/courses und sendet den Token mit', async () => {
     localStorage.setItem('authToken', 'mein-token');
-    (fetch as any).mockResolvedValue(jsonResponse(200, [COURSE]));
+    vi.mocked(fetch, { partial: true }).mockResolvedValue(jsonResponse(200, [COURSE]));
 
     const courses = await api.listCourses();
 
@@ -59,14 +59,14 @@ describe('coursesApi', () => {
   });
 
   it('getCourse lädt eine einzelne LV', async () => {
-    (fetch as any).mockResolvedValue(jsonResponse(200, COURSE));
+    vi.mocked(fetch, { partial: true }).mockResolvedValue(jsonResponse(200, COURSE));
 
     await expect(api.getCourse(COURSE.id)).resolves.toEqual(COURSE);
     expect(lastCall().url).toBe(`http://backend.test/api/courses/${COURSE.id}`);
   });
 
   it('createCourse sendet den Namen mit POST', async () => {
-    (fetch as any).mockResolvedValue(jsonResponse(201, COURSE));
+    vi.mocked(fetch, { partial: true }).mockResolvedValue(jsonResponse(201, COURSE));
 
     const created = await api.createCourse('Datenbanksysteme');
 
@@ -79,7 +79,7 @@ describe('coursesApi', () => {
   });
 
   it('renameCourse sendet den neuen Namen mit PUT (PATCH ist per CORS gesperrt)', async () => {
-    (fetch as any).mockResolvedValue(jsonResponse(200, { ...COURSE, name: 'DBS 2' }));
+    vi.mocked(fetch, { partial: true }).mockResolvedValue(jsonResponse(200, { ...COURSE, name: 'DBS 2' }));
 
     const updated = await api.renameCourse(COURSE.id, 'DBS 2');
 
@@ -91,7 +91,7 @@ describe('coursesApi', () => {
   });
 
   it('deleteCourse löscht mit DELETE und liefert die Anzahl entfernter Zuordnungen', async () => {
-    (fetch as any).mockResolvedValue(
+    vi.mocked(fetch, { partial: true }).mockResolvedValue(
       jsonResponse(200, { success: true, course_id: COURSE.id, removed_assignments: 3 })
     );
 
@@ -104,7 +104,7 @@ describe('coursesApi', () => {
   });
 
   it('setQuestionCourses sendet course_ids als Liste mit PUT', async () => {
-    (fetch as any).mockResolvedValue(
+    vi.mocked(fetch, { partial: true }).mockResolvedValue(
       jsonResponse(200, { question_id: 'q1', course_ids: [COURSE.id] })
     );
 
@@ -118,7 +118,7 @@ describe('coursesApi', () => {
   });
 
   it('setQuestionCourses sendet eine leere Liste, um alle Zuordnungen zu entfernen', async () => {
-    (fetch as any).mockResolvedValue(jsonResponse(200, { question_id: 'q1', course_ids: [] }));
+    vi.mocked(fetch, { partial: true }).mockResolvedValue(jsonResponse(200, { question_id: 'q1', course_ids: [] }));
 
     await api.setQuestionCourses('q1', []);
 
@@ -126,7 +126,7 @@ describe('coursesApi', () => {
   });
 
   it('ein doppelter Name (409) wird zu einer verständlichen Meldung', async () => {
-    (fetch as any).mockResolvedValue(
+    vi.mocked(fetch, { partial: true }).mockResolvedValue(
       jsonResponse(409, { detail: 'A course with this name already exists' })
     );
 

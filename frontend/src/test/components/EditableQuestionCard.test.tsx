@@ -4,7 +4,7 @@ import { EditableQuestionCard } from '../../components/generate';
 import type { GeneratedQuestion } from '../../types/generatedQuestion';
 
 describe('EditableQuestionCard Interactions', () => {
-  const mockQuestion = {
+  const mockQuestion: GeneratedQuestion = {
     id: 'q1',
     question: 'Was ist die Hauptstadt?',
     type: 'SHORT_ANSWER',
@@ -14,7 +14,7 @@ describe('EditableQuestionCard Interactions', () => {
 
   it('sollte onQuestionChange aufrufen, wenn die Antwort bearbeitet wird', () => {
     const mockOnChange = vi.fn();
-    render(<EditableQuestionCard question={mockQuestion as any} onQuestionChange={mockOnChange} />);
+    render(<EditableQuestionCard question={mockQuestion} onQuestionChange={mockOnChange} />);
     
     // Suche das Feld mit dem aktuellen Antwort-Wert
     const input = screen.getByDisplayValue('Wien');
@@ -26,12 +26,12 @@ describe('EditableQuestionCard Interactions', () => {
 
   it('misst die Textfelder nur neu, wenn sich diese Frage ändert', async () => {
     const measure = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(40);
-    const { rerender } = render(<EditableQuestionCard question={mockQuestion as any} onQuestionChange={() => {}} />);
+    const { rerender } = render(<EditableQuestionCard question={mockQuestion} onQuestionChange={() => {}} />);
     await waitFor(() => expect(measure).toHaveBeenCalled());
     measure.mockClear();
 
     // So rendert die Liste alle Karten, während in einer anderen getippt wird.
-    rerender(<EditableQuestionCard question={mockQuestion as any} onQuestionChange={() => {}} />);
+    rerender(<EditableQuestionCard question={mockQuestion} onQuestionChange={() => {}} />);
     await Promise.resolve();
     expect(measure).not.toHaveBeenCalled();
 
@@ -50,8 +50,8 @@ describe('EditableQuestionCard Interactions', () => {
       return 40;
     });
     render(<>
-      <EditableQuestionCard question={mockQuestion as any} />
-      <EditableQuestionCard question={{ ...mockQuestion, id: 'q2' } as any} />
+      <EditableQuestionCard question={mockQuestion} />
+      <EditableQuestionCard question={{ ...mockQuestion, id: 'q2' }} />
     </>);
 
     await waitFor(() => expect(readHeights()).toEqual(['40px', '40px', '40px', '40px']));
@@ -63,7 +63,7 @@ describe('EditableQuestionCard Interactions', () => {
     const fonts = new EventTarget();
     Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
     const measure = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(37);
-    render(<EditableQuestionCard question={mockQuestion as any} onQuestionChange={() => {}} />);
+    render(<EditableQuestionCard question={mockQuestion} onQuestionChange={() => {}} />);
 
     measure.mockReturnValue(61);
     fonts.dispatchEvent(new Event('loadingdone'));
@@ -74,14 +74,14 @@ describe('EditableQuestionCard Interactions', () => {
   });
 
   it('sollte im readOnly-Modus keine Bearbeitung zulassen', () => {
-    render(<EditableQuestionCard question={mockQuestion as any} readOnly={true} onQuestionChange={() => {}} />);
+    render(<EditableQuestionCard question={mockQuestion} readOnly={true} onQuestionChange={() => {}} />);
     const input = screen.getByDisplayValue('Wien');
     expect(input).toHaveAttribute('readOnly');
   });
 
   it('sollte leere Fragetexte weitergeben (Validierung erfolgt serverseitig)', () => {
     const mockOnChange = vi.fn();
-    render(<EditableQuestionCard question={mockQuestion as any} onQuestionChange={mockOnChange} />);
+    render(<EditableQuestionCard question={mockQuestion} onQuestionChange={mockOnChange} />);
 
     const questionInput = screen.getByDisplayValue('Was ist die Hauptstadt?');
     fireEvent.change(questionInput, { target: { value: '' } });
@@ -97,7 +97,7 @@ describe('EditableQuestionCard Interactions', () => {
       question={{
         ...mockQuestion,
         fact_check: { status: 'supported', evidence: ['Zitat'], note: 'Belegt.' },
-      } as any}
+      }}
       onQuestionChange={mockOnChange}
     />);
 

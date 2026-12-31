@@ -4,7 +4,6 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.types import Uuid
 import uuid
-from uuid import UUID
 from .base import Base
 
 

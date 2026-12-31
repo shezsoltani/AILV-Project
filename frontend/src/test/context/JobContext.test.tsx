@@ -25,7 +25,7 @@ describe('JobContext – Polling und Statusaktualisierung', () => {
   });
 
   it('pollt den Jobstatus erneut und aktualisiert Fortschritt', async () => {
-    (jobsApi.getJobStatus as any)
+    vi.mocked(jobsApi.getJobStatus)
       .mockResolvedValueOnce({
         job_id: 'job-poll-1',
         job_type: 'generate_questions',
@@ -88,7 +88,7 @@ describe('JobContext – Polling und Statusaktualisierung', () => {
   });
 
   it('markiert den Job als failed, wenn das Polling fehlschlaegt', async () => {
-    (jobsApi.getJobStatus as any).mockRejectedValueOnce(new Error('Netzwerk weg'));
+    vi.mocked(jobsApi.getJobStatus).mockRejectedValueOnce(new Error('Netzwerk weg'));
 
     const { result } = renderHook(() => useJobContext(), {
       wrapper: JobContextProvider,
@@ -113,7 +113,7 @@ describe('JobContext – Polling und Statusaktualisierung', () => {
       'activeJobId',
       JSON.stringify({ jobId: 'job-restore', jobType: 'generate_questions' }),
     );
-    (jobsApi.getJobStatus as any).mockResolvedValueOnce({
+    vi.mocked(jobsApi.getJobStatus).mockResolvedValueOnce({
       job_id: 'job-restore',
       job_type: 'generate_questions',
       status: 'running',

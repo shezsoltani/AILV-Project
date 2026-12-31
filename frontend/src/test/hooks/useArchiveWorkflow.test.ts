@@ -33,7 +33,7 @@ const mockQuestion = {
 describe('useArchiveWorkflow Hook', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (questionsApi.getArchiveTopics as any).mockResolvedValue({ topics: [mockTopic] });
+    vi.mocked(questionsApi.getArchiveTopics).mockResolvedValue({ topics: [mockTopic] });
   });
 
   it('lädt archivierte Themen beim Mount', async () => {
@@ -49,7 +49,7 @@ describe('useArchiveWorkflow Hook', () => {
   });
 
   it('kennt den Namen der Unterlage nur für die geöffnete Sammlung', async () => {
-    (questionsApi.getArchiveQuestions as any).mockImplementation(async (id: string) => ({
+    vi.mocked(questionsApi.getArchiveQuestions).mockImplementation(async (id: string) => ({
       request_id: id, topic: 'Datenbanken', language: 'de', questions: [mockQuestion],
       document_name: id === 'req-1' ? 'skript.pdf' : null,
     }));
@@ -63,7 +63,7 @@ describe('useArchiveWorkflow Hook', () => {
   });
 
   it('setzt topicsError, wenn das Laden der Themen fehlschlägt', async () => {
-    (questionsApi.getArchiveTopics as any).mockRejectedValue(new Error('Netzwerkfehler'));
+    vi.mocked(questionsApi.getArchiveTopics).mockRejectedValue(new Error('Netzwerkfehler'));
 
     const { result } = renderHook(() => useArchiveWorkflow());
 
@@ -75,7 +75,7 @@ describe('useArchiveWorkflow Hook', () => {
   });
 
   it('lädt Fragen nach Themenauswahl', async () => {
-    (questionsApi.getArchiveQuestions as any).mockResolvedValue({
+    vi.mocked(questionsApi.getArchiveQuestions).mockResolvedValue({
       request_id: 'req-1',
       topic: 'Datenbanken',
       language: 'de',
@@ -102,7 +102,7 @@ describe('useArchiveWorkflow Hook', () => {
   });
 
   it('setzt questionsError, wenn das Laden der Fragen fehlschlägt', async () => {
-    (questionsApi.getArchiveQuestions as any).mockRejectedValue(
+    vi.mocked(questionsApi.getArchiveQuestions).mockRejectedValue(
       new Error('Fragen konnten nicht geladen werden.'),
     );
 
@@ -125,14 +125,14 @@ describe('useArchiveWorkflow Hook', () => {
   });
 
   it('speichert bearbeitete Fragen und zeigt Erfolg', async () => {
-    (questionsApi.getArchiveQuestions as any).mockResolvedValue({
+    vi.mocked(questionsApi.getArchiveQuestions).mockResolvedValue({
       request_id: 'req-1',
       topic: 'Datenbanken',
       language: 'de',
       questions: [mockQuestion],
     });
     const updatedQuestion = { ...mockQuestion, answer: 'Neue Antwort' };
-    (questionsApi.updateArchiveQuestions as any).mockResolvedValue({
+    vi.mocked(questionsApi.updateArchiveQuestions).mockResolvedValue({
       request_id: 'req-1',
       topic: 'Datenbanken',
       language: 'de',
@@ -190,13 +190,13 @@ describe('useArchiveWorkflow Hook', () => {
   });
 
   it('setzt saveError bei Validierungsfehlern vom Backend', async () => {
-    (questionsApi.getArchiveQuestions as any).mockResolvedValue({
+    vi.mocked(questionsApi.getArchiveQuestions).mockResolvedValue({
       request_id: 'req-1',
       topic: 'Datenbanken',
       language: 'de',
       questions: [mockQuestion],
     });
-    (questionsApi.updateArchiveQuestions as any).mockRejectedValue(
+    vi.mocked(questionsApi.updateArchiveQuestions).mockRejectedValue(
       new ApiError('Validation failed', 422, 'validation_error'),
     );
 
@@ -230,13 +230,13 @@ describe('useArchiveWorkflow Hook', () => {
   });
 
   it('setzt saveError, wenn das Speichern fehlschlägt', async () => {
-    (questionsApi.getArchiveQuestions as any).mockResolvedValue({
+    vi.mocked(questionsApi.getArchiveQuestions).mockResolvedValue({
       request_id: 'req-1',
       topic: 'Datenbanken',
       language: 'de',
       questions: [mockQuestion],
     });
-    (questionsApi.updateArchiveQuestions as any).mockRejectedValue(
+    vi.mocked(questionsApi.updateArchiveQuestions).mockRejectedValue(
       new Error('Fragen konnten nicht gespeichert werden.'),
     );
 

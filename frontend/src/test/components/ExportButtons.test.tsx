@@ -21,13 +21,13 @@ vi.mock('../../services/exportApi', () => ({
 describe('ExportButtons', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (exportApi.exportArchiveAsPdf as any).mockResolvedValue(undefined);
-    (exportApi.exportArchiveAsPdfExam as any).mockResolvedValue(undefined);
-    (exportApi.exportArchiveAsMoodle as any).mockResolvedValue(undefined);
-    (exportApi.exportJobAsPdf as any).mockResolvedValue(undefined);
-    (exportApi.exportJobAsMoodle as any).mockResolvedValue(undefined);
-    (exportApi.exportArchiveAsPptx as any).mockResolvedValue(undefined);
-    (exportApi.exportJobAsPptx as any).mockResolvedValue(undefined);
+    vi.mocked(exportApi.exportArchiveAsPdf).mockResolvedValue(undefined);
+    vi.mocked(exportApi.exportArchiveAsPdfExam).mockResolvedValue(undefined);
+    vi.mocked(exportApi.exportArchiveAsMoodle).mockResolvedValue(undefined);
+    vi.mocked(exportApi.exportJobAsPdf).mockResolvedValue(undefined);
+    vi.mocked(exportApi.exportJobAsMoodle).mockResolvedValue(undefined);
+    vi.mocked(exportApi.exportArchiveAsPptx).mockResolvedValue(undefined);
+    vi.mocked(exportApi.exportJobAsPptx).mockResolvedValue(undefined);
   });
 
   it('startet Archiv-PDF-Export über exportArchiveAsPdf', async () => {
@@ -79,7 +79,7 @@ describe('ExportButtons', () => {
   });
 
   it('zeigt Exportfehler sichtbar an', async () => {
-    (exportApi.exportArchiveAsMoodle as any).mockRejectedValue(
+    vi.mocked(exportApi.exportArchiveAsMoodle).mockRejectedValue(
       new Error('Export fehlgeschlagen.'),
     );
 
@@ -105,7 +105,7 @@ describe('ExportButtons', () => {
   });
 
   it('zeigt PPTX-Exportfehler sichtbar an', async () => {
-    (exportApi.exportArchiveAsPptx as any).mockRejectedValue(
+    vi.mocked(exportApi.exportArchiveAsPptx).mockRejectedValue(
       new Error('PPTX-Export fehlgeschlagen.'),
     );
 

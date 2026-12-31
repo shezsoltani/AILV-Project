@@ -4,7 +4,7 @@ import { cleanup } from '@testing-library/react';
 import * as matchers from '@testing-library/jest-dom/matchers';
 import React from 'react';
 // Globales React bereitstellen, falls die Runtime Probleme macht
-(globalThis as any).React = React;
+Object.assign(globalThis, { React });
 
 // Erweitert die Vitest 'expect' Funktion um die Matcher von jest-dom (z.B. toBeInTheDocument)
 expect.extend(matchers);

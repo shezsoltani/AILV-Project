@@ -1,0 +1,34 @@
+# Ergänzt docker-compose.prod.yml für die E2E-Tests, Aufruf in docs/testing.md.
+services:
+  fake-ollama:
+    image: python:3.11-slim
+    command: ["python", "-u", "/fake_ollama.py"]
+    volumes:
+      - ./e2e/fake_ollama.py:/fake_ollama.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as r; r.urlopen('http://localhost:11434/api/tags')"]
+      interval: 2s
+      retries: 15
+
+  db:
+    healthcheck:
+      # Über TCP, denn während db-init läuft, antwortet PostgreSQL nur am lokalen Socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 2s
+      retries: 30
+
+  backend:
+    environment:
+      OLLAMA_ENABLED: "true"
+      OLLAMA_BASE_URL: http://fake-ollama:11434
+      OLLAMA_MODELS: e2e-fake
+    depends_on:
+      fake-ollama:
+        condition: service_healthy
+    healthcheck:
+      interval: 2s
+      retries: 30
+
+  caddy:
+    ports: !override
+      - "127.0.0.1:8090:8090"

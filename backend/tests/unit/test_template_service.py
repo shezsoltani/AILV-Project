@@ -6,10 +6,15 @@ get_template_by_stage() ist absichtlich nicht Teil dieser Tests
 (wird später durch Integration Tests abgedeckt).
 """
 
+import re
+from pathlib import Path
+from typing import get_args
+
 import pytest
 
 from app.services.templateService import fill_custom_prompt, render_template
 from app.core.exceptions import TemplateRenderError
+from app.models.slides_models import FREETEXT_MAX_WORDS, FREETEXT_MIN_WORDS, SlideLayout
 
 
 class TestRenderTemplateSuccess:
@@ -100,13 +105,6 @@ class TestRenderTemplateSpecialContent:
 
 
 # --- Freitext-Modus: Slides-Templates aus db-init/03_slides_templates.sql -----------------
-
-import re
-from pathlib import Path
-
-from typing import get_args
-
-from app.models.slides_models import FREETEXT_MAX_WORDS, FREETEXT_MIN_WORDS, SlideLayout
 
 _DB_INIT = Path(__file__).resolve().parents[3] / "db-init"
 

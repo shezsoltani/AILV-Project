@@ -24,7 +24,7 @@ from sqlalchemy.schema import CreateSchema
 
 from app.db import DATABASE_URL
 from app.models.base import Base
-from app.models import sql_models
+from app.models import sql_models  # noqa: F401 -- registriert die Tabellen bei Base
 
 pytest_plugins = [
     "fixtures.application",

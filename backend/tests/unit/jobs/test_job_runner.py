@@ -7,7 +7,7 @@ Strategie
 - MagicMock als DB-Session  →  update_job / get_job-Aufrufe nachvollziehen
 """
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, call, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -132,10 +132,6 @@ async def test_questions_job_success_sets_completed_status(
     )
 
     # Letzter update_job-Aufruf muss status=completed enthalten
-    update_calls = [
-        c for c in db.commit.call_args_list
-    ]
-    # Wir prüfen den Job-Status direkt über den gesetzten Wert
     assert job.status == "completed"
     assert job.progress == 100
     assert job.stage_label == "Abgeschlossen"
@@ -499,12 +495,6 @@ async def test_questions_job_forwards_progress_to_db(
     )
 
     assert job.progress == 100   # letzter Wert nach completed
-    # Zwischenwert 42 muss einmal gesetzt worden sein
-    progress_values = [
-        c.kwargs.get("progress") or (c.args[2] if len(c.args) > 2 else None)
-        for c in db.commit.call_args_list
-    ]
-    # Wir prüfen, dass der Job-Fortschritt mind. einmal auf 42 gesetzt wurde
     assert job.stage_label == "Abgeschlossen"  # finaler Zustand korrekt
 
 

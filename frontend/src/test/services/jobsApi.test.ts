@@ -21,10 +21,10 @@ describe('jobsApi', () => {
       error_message: null,
     };
 
-    (fetch as any).mockResolvedValue({
+    vi.mocked(fetch, { partial: true }).mockResolvedValue({
       ok: true,
       status: 200,
-      headers: new Map([['content-type', 'application/json']]),
+      headers: new Headers([['content-type', 'application/json']]),
       text: () => Promise.resolve(JSON.stringify(mockResponse)),
     });
 
@@ -51,10 +51,10 @@ describe('jobsApi', () => {
       error_message: 'abgebrochen',
     };
 
-    (fetch as any).mockResolvedValue({
+    vi.mocked(fetch, { partial: true }).mockResolvedValue({
       ok: true,
       status: 200,
-      headers: new Map([['content-type', 'application/json']]),
+      headers: new Headers([['content-type', 'application/json']]),
       text: () => Promise.resolve(JSON.stringify(mockResponse)),
     });
 
@@ -70,10 +70,10 @@ describe('jobsApi', () => {
   it('sendet den Auth-Token als Authorization-Header mit', async () => {
     localStorage.setItem('authToken', 'test-token');
 
-    (fetch as any).mockResolvedValue({
+    vi.mocked(fetch, { partial: true }).mockResolvedValue({
       ok: true,
       status: 200,
-      headers: new Map([['content-type', 'application/json']]),
+      headers: new Headers([['content-type', 'application/json']]),
       text: () =>
         Promise.resolve(
           JSON.stringify({
@@ -93,8 +93,8 @@ describe('jobsApi', () => {
 
     await getJobStatus('job-3');
 
-    const requestOptions = (fetch as any).mock.calls[0][1];
-    const headers = new Headers(requestOptions.headers);
+    const requestOptions = vi.mocked(fetch).mock.calls[0][1];
+    const headers = new Headers(requestOptions?.headers);
     expect(headers.get('Authorization')).toBe('Bearer test-token');
   });
 });

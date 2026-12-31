@@ -61,6 +61,9 @@ export const GeneratePage: React.FC = () => {
   const isGenerating = jobStatus === 'pending' || jobStatus === 'running';
   const isTopicEmpty = !generateForm.formValues.topic.trim();
 
+  const typesKey = JSON.stringify(generateForm.formValues.types);
+  const difficultyKey = JSON.stringify(generateForm.formValues.difficultyDistribution);
+
   // Custom Prompts verwerfen wenn sich Formularwerte ändern (sonst fest eingebackene count/topic).
   useEffect(
     function clearCustomPromptsOnFormChange() {
@@ -71,8 +74,8 @@ export const GeneratePage: React.FC = () => {
       generateForm.formValues.count,
       generateForm.formValues.topic,
       generateForm.formValues.language,
-      JSON.stringify(generateForm.formValues.types),
-      JSON.stringify(generateForm.formValues.difficultyDistribution),
+      typesKey,
+      difficultyKey,
     ]
   );
 

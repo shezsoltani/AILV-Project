@@ -203,7 +203,7 @@ describe('ArchivePage UI States', () => {
   });
 
   it('sollte Archiv-PDF-Export aus der Detailansicht starten', async () => {
-    (exportApi.exportArchiveAsPdf as any).mockResolvedValue(undefined);
+    vi.mocked(exportApi.exportArchiveAsPdf).mockResolvedValue(undefined);
     workflowState.selectedRequestId = 'req-1';
     workflowState.selectedTopic = 'Datenbanken';
     workflowState.archivedQuestions = [mockQuestion];
@@ -219,7 +219,7 @@ describe('ArchivePage UI States', () => {
   });
 
   it('sollte Archiv-Moodle-Export aus der Detailansicht starten', async () => {
-    (exportApi.exportArchiveAsMoodle as any).mockResolvedValue(undefined);
+    vi.mocked(exportApi.exportArchiveAsMoodle).mockResolvedValue(undefined);
     workflowState.selectedRequestId = 'req-1';
     workflowState.selectedTopic = 'Datenbanken';
     workflowState.archivedQuestions = [mockQuestion];

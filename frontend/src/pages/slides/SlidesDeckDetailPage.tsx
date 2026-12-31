@@ -59,12 +59,14 @@ export const SlidesDeckDetailPage: React.FC = () => {
     handleBack,
   } = useDeckDetail(deckId);
 
+  const savedSlides = deck?.slides;
+
   // Initialisiere die lokalen Bearbeitungs-Folien, wenn das Deck geladen wurde
   useEffect(() => {
-    if (deck && deck.slides) {
-      setEditedSlides(toDrafts(deck.slides));
+    if (savedSlides) {
+      setEditedSlides(toDrafts(savedSlides));
     }
-  }, [deck?.slides]);
+  }, [savedSlides]);
 
   const hasUnsavedChanges =
     isEditing && !isDeleting && deck !== null &&

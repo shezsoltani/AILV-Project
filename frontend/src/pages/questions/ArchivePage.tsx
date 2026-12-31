@@ -84,6 +84,7 @@ export const ArchivePage: React.FC = () => {
     }
     // Auch bei offener Sammlung merken, sonst führt „Zurück zur Liste“ wieder hierher.
     openedCompletedJobIdRef.current = activeJob.jobId;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- die Handler sind bei jedem Rendern neu
   }, [completedExtensionRequestId, activeJob, selectedRequestId]);
 
   useEffect(() => {
@@ -99,6 +100,7 @@ export const ArchivePage: React.FC = () => {
     return () => {
       window.removeEventListener('open-active-job-modal', handleOpenActiveJob);
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- die Handler sind bei jedem Rendern neu
   }, [completedExtensionRequestId, selectedRequestId, hasUnsavedChanges]);
 
   const activeFilterName = React.useMemo(() => {

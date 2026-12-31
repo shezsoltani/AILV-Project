@@ -8,10 +8,10 @@ describe('slidesApi', () => {
   });
 
   function mockJsonResponse(body: unknown) {
-    (fetch as any).mockResolvedValue({
+    vi.mocked(fetch, { partial: true }).mockResolvedValue({
       ok: true,
       status: 200,
-      headers: new Map([['content-type', 'application/json']]),
+      headers: new Headers([['content-type', 'application/json']]),
       text: () => Promise.resolve(JSON.stringify(body)),
     });
   }
@@ -71,7 +71,7 @@ describe('slidesApi', () => {
       model: 'qwen3:8b',
     });
 
-    const body = JSON.parse((fetch as any).mock.calls[0][1].body);
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
     expect(body.provider).toBe('ollama');
     expect(body.model).toBe('qwen3:8b');
   });
@@ -86,7 +86,7 @@ describe('slidesApi', () => {
       contentMode: 'freetext',
     });
 
-    const body = JSON.parse((fetch as any).mock.calls[0][1].body);
+    const body = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
     expect(body.content_mode).toBe('freetext');
   });
 
@@ -127,7 +127,7 @@ describe('slidesApi', () => {
     mockJsonResponse({ deck_id: 'deck-1', saved_slides_count: 1 });
     const slides = [{ position: 1, slide_type: 'content', title: 'Neu', bullets: ['a'], examples: [] }];
     await finalizeSlides({ request_id: 'req-1', name: 'Deck', slides });
-    expect(JSON.parse((fetch as any).mock.calls[0][1].body).slides).toEqual(slides);
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body)).slides).toEqual(slides);
   });
 
   it('setDeckCourses ersetzt die Deck-Zuordnung per PUT', async () => {

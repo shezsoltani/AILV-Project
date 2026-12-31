@@ -2,10 +2,52 @@ name: CI
 
 'on':
   push:
+  schedule:
+    - cron: '0 4 * * 1'
 
 jobs:
+  lint:
+    name: Lint & Typecheck
+    # Der Wochenlauf prüft nur die Sicherheit; ohne diesen Job entfallen auch die Tests.
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Ruff
+        working-directory: backend
+        run: |
+          pip install "$(grep '^ruff==' requirements-dev.txt)"
+          ruff check --output-format=github .
+
+      - name: Setup Node.js
+        if: ${{ !cancelled() }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run ESLint
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Run TypeScript compiler
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm run typecheck
+
   backend-tests:
     name: Backend Tests
+    needs: lint
     runs-on: ubuntu-latest
 
     defaults:
@@ -44,6 +86,7 @@ jobs:
 
   frontend-tests:
     name: Frontend Tests & Build
+    needs: lint
     runs-on: ubuntu-latest
 
     defaults:
@@ -88,3 +131,120 @@ jobs:
 
       - name: Build frontend
         run: npm run build
+
+  e2e-tests:
+    name: E2E Tests
+    needs: [backend-tests, frontend-tests]
+    runs-on: ubuntu-latest
+
+    env:
+      STACK: docker compose --env-file e2e/test.env -f docker-compose.prod.yml -f docker-compose.e2e.yml
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Start production stack
+        run: $STACK up -d --build --wait --wait-timeout 180
+
+      - name: Install Playwright
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+
+      - name: Run E2E tests
+        working-directory: e2e
+        run: npm test
+
+      - name: Write test summary
+        if: always()
+        run: python3 .github/scripts/test_summary.py "E2E" e2e/reports/junit.xml
+
+      - name: Show container logs
+        if: failure()
+        run: $STACK logs --no-color --tail 200
+
+      - name: Upload Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-test-reports
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          if-no-files-found: warn
+
+      - name: Clean up Docker resources
+        if: always()
+        run: $STACK down -v --remove-orphans
+
+  security-scan:
+    name: Security Scan
+    if: github.event_name == 'schedule' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    env:
+      SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Snyk
+        id: snyk
+        run: |
+          if [ -z "$SNYK_TOKEN" ]; then
+            echo "::error::Das Repository-Secret SNYK_TOKEN fehlt."
+            exit 1
+          fi
+          npm install -g snyk@1
+
+      - name: Scan npm dependencies
+        run: snyk test --file=frontend/package-lock.json --severity-threshold=high
+
+      - name: Scan pip dependencies
+        if: ${{ !cancelled() && steps.snyk.outcome == 'success' }}
+        working-directory: backend
+        run: |
+          pip install --quiet -r requirements.txt
+          snyk test --file=requirements.txt --package-manager=pip --severity-threshold=high
+
+      # Das Log ist öffentlich, daher nur die Anzahl und nicht die Stellen im eigenen Code.
+      - name: Scan source code
+        if: ${{ !cancelled() && steps.snyk.outcome == 'success' }}
+        run: |
+          status=0
+          snyk code test --severity-threshold=high --json-file-output="$RUNNER_TEMP/code.json" \
+            > "$RUNNER_TEMP/code.log" || status=$?
+          if [ "$status" -eq 1 ]; then
+            count=$(jq '[.runs[].results[]] | length' "$RUNNER_TEMP/code.json")
+            echo "::error::Snyk Code: $count Befunde ab high. Details lokal mit 'snyk code test'."
+          elif [ "$status" -ne 0 ]; then
+            cat "$RUNNER_TEMP/code.log"
+          fi
+          exit "$status"
+
+      - name: Scan backend image
+        if: ${{ !cancelled() && steps.snyk.outcome == 'success' }}
+        run: |
+          docker build -q -t ailv-backend -f backend/Dockerfile.prod backend
+          snyk container test ailv-backend --file=backend/Dockerfile.prod --severity-threshold=high
+
+      - name: Scan frontend image
+        if: ${{ !cancelled() && steps.snyk.outcome == 'success' }}
+        run: |
+          docker build -q -t ailv-frontend -f frontend/Dockerfile.prod frontend
+          snyk container test ailv-frontend --file=frontend/Dockerfile.prod --severity-threshold=high

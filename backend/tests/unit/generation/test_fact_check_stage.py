@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.core.exceptions import FactCheckValidationError, LLMAPIError, LLMJSONError, PromptTemplateNotFound
+from app.core.exceptions import FactCheckValidationError, LLMAPIError, PromptTemplateNotFound
 from app.models.generate_models import GenerateRequest
 from app.services.generation import orchestrator
 from app.services.generation.fact_check_service import (

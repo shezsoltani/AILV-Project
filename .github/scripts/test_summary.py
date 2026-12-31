@@ -1,10 +1,10 @@
 # Schreibt Testergebnisse und Coverage in die Zusammenfassung des Workflow-Laufs.
-# Aufruf: python3 test_summary.py <Titel> <junit.xml> <coverage.xml (Cobertura)>
+# Aufruf: python3 test_summary.py <Titel> <junit.xml> [coverage.xml (Cobertura)]
 import os
 import sys
 import xml.etree.ElementTree as ET
 
-title, junit_path, coverage_path = sys.argv[1:4]
+title, junit_path, *coverage_paths = sys.argv[1:]
 lines = [f"### {title}", ""]
 
 try:
@@ -34,11 +34,12 @@ try:
 except (OSError, ET.ParseError):
     lines += ["Keine Testergebnisse gefunden.", ""]
 
-try:
-    line_rate = float(ET.parse(coverage_path).getroot().get("line-rate"))
-    lines += [f"**Coverage (Zeilen):** {line_rate * 100:.1f} %", ""]
-except (OSError, ET.ParseError, TypeError, ValueError):
-    lines += ["Keine Coverage-Daten gefunden.", ""]
+for coverage_path in coverage_paths:
+    try:
+        line_rate = float(ET.parse(coverage_path).getroot().get("line-rate"))
+        lines += [f"**Coverage (Zeilen):** {line_rate * 100:.1f} %", ""]
+    except (OSError, ET.ParseError, TypeError, ValueError):
+        lines += ["Keine Coverage-Daten gefunden.", ""]
 
 with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
     summary.write("\n".join(lines) + "\n")

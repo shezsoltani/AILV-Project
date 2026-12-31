@@ -104,9 +104,13 @@ async def test_without_duplicates_no_replacement_is_requested():
 async def test_many_duplicates_are_replaced_in_packages_that_know_the_earlier_ones(fixed_order, monkeypatch):
     monkeypatch.setattr(duplicate_service.settings, "question_batch_size", 2)
     questions = [{**QUESTIONS[2], "id": str(i)} for i in range(6)]
-    package = lambda *names: json.dumps([
-        {"number": number, "knowledge": name, "stem": name, "answer": "x"} for number, name in enumerate(names, start=1)
-    ])
+
+    def package(*names):
+        return json.dumps([
+            {"number": number, "knowledge": name, "stem": name, "answer": "x"}
+            for number, name in enumerate(names, start=1)
+        ])
+
     progress = []
 
     replacements, runner = await generate(

@@ -1,6 +1,5 @@
 # app/services/template_service.py
 import re
-from sqlalchemy import cast
 from sqlalchemy.orm import Session
 from jinja2 import Environment, StrictUndefined, UndefinedError, TemplateSyntaxError
 from ..models.sql_models import PromptTemplate

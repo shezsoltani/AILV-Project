@@ -33,11 +33,14 @@ Manche Änderungen betreffen mehrere Stellen:
 
 ```bash
 # in backend/, Docker muss laufen
+pip install "$(grep '^ruff==' requirements-dev.txt)"   # einmalig
+ruff check .
 docker compose -f compose.test.yml run --build --rm tests
 
 # in frontend/ (Windows: Git Bash)
 npm ci
-npx tsc --noEmit
+npm run lint
+npm run typecheck
 VITE_API_BASE=http://ailv-test.invalid npm test -- --run
 VITE_API_BASE=http://ailv-test.invalid npm run build
 ```

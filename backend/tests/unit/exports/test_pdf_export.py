@@ -7,7 +7,6 @@ geprüft. Exporte bleiben im Speicher (kein Schreiben ins Projektverzeichnis).
 
 from __future__ import annotations
 
-import io
 from pathlib import Path
 
 import fitz

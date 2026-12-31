@@ -12,7 +12,7 @@ function jsonResponse(status: number, body: unknown) {
     ok: status >= 200 && status < 300,
     status,
     statusText: 'status',
-    headers: new Map([['content-type', 'application/json']]),
+    headers: new Headers([['content-type', 'application/json']]),
     text: () => Promise.resolve(JSON.stringify(body)),
   };
 }
@@ -41,7 +41,7 @@ describe('evaluationApi', () => {
   });
 
   function call(index = 0) {
-    const [url, options] = (fetch as any).mock.calls[index];
+    const [url, options] = vi.mocked(fetch).mock.calls[index];
     return {
       url: url as string,
       method: (options as RequestInit).method,
@@ -50,7 +50,7 @@ describe('evaluationApi', () => {
   }
 
   it('ruft für jede Funktion den richtigen Endpunkt mit der richtigen Methode auf', async () => {
-    (fetch as any).mockResolvedValue(jsonResponse(200, {}));
+    vi.mocked(fetch, { partial: true }).mockResolvedValue(jsonResponse(200, {}));
 
     await api.listTestSets();
     await api.getTestSet('ts1');
@@ -66,7 +66,7 @@ describe('evaluationApi', () => {
     await api.getRun('run1');
 
     const base = 'http://backend.test/api/evaluation';
-    const calls = (fetch as any).mock.calls.map((_: unknown, index: number) => {
+    const calls = vi.mocked(fetch).mock.calls.map((_: unknown, index: number) => {
       const { url, method } = call(index);
       return `${method} ${url.replace(base, '')}`;
     });
@@ -91,7 +91,7 @@ describe('evaluationApi', () => {
   });
 
   it('kein PATCH: alle Änderungen laufen über PUT (CORS erlaubt kein PATCH)', async () => {
-    (fetch as any).mockResolvedValue(jsonResponse(200, {}));
+    vi.mocked(fetch, { partial: true }).mockResolvedValue(jsonResponse(200, {}));
     await api.updateTestSet('ts1', { name: 'C', language: 'de' });
     await api.updateItem('it1', { question: 'q', expected_answer: 'a' });
     expect(call(0).method).toBe('PUT');
@@ -99,11 +99,11 @@ describe('evaluationApi', () => {
   });
 
   it('gibt bei leerer Antwort leere Listen zurück', async () => {
-    (fetch as any).mockResolvedValue({
+    vi.mocked(fetch, { partial: true }).mockResolvedValue({
       ok: true,
       status: 200,
       statusText: 'OK',
-      headers: new Map([['content-type', 'application/json']]),
+      headers: new Headers([['content-type', 'application/json']]),
       text: () => Promise.resolve(''),
     });
     expect(await api.listTestSets()).toEqual([]);
@@ -111,7 +111,7 @@ describe('evaluationApi', () => {
   });
 
   it('wirft ApiError mit dem deutschen Text des Backends beim Starten', async () => {
-    (fetch as any).mockResolvedValue(
+    vi.mocked(fetch, { partial: true }).mockResolvedValue(
       jsonResponse(422, { detail: 'Das Test-Set enthält keine Fragen.' })
     );
     const error = await api.startRun('ts1', { provider: 'openai', model: 'gpt-4o-mini' }).catch((e) => e);

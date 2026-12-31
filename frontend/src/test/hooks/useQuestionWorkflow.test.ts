@@ -96,7 +96,7 @@ const formValues = {
   topic: 'Datenbanken',
   language: 'de' as const,
   count: 2,
-  types: ['SCQ'] as any,
+  types: ['SCQ' as const],
   difficultyDistribution: { easy: 100, medium: 0, hard: 0 },
 };
 
@@ -116,7 +116,7 @@ describe('useQuestionWorkflow Hook', () => {
   });
 
   it('startet die Fragensgenerierung und registriert den Job', async () => {
-    (questionsApi.generateQuestions as any).mockResolvedValue({
+    vi.mocked(questionsApi.generateQuestions).mockResolvedValue({
       job_id: 'job-q-1',
       status: 'pending',
     });
@@ -138,8 +138,10 @@ describe('useQuestionWorkflow Hook', () => {
   });
 
   it('übernimmt dieselbe LV-Auswahl beim Generieren und Finalisieren', async () => {
-    (questionsApi.generateQuestions as any).mockResolvedValue({ job_id: 'job-course', status: 'pending' });
-    (questionsApi.finalizeQuestions as any).mockResolvedValue({ finalized_count: 1 });
+    vi.mocked(questionsApi.generateQuestions).mockResolvedValue({ job_id: 'job-course', status: 'pending' });
+    vi.mocked(questionsApi.finalizeQuestions).mockResolvedValue({
+      success: true, request_id: 'req-1', finalized_count: 1, message: '',
+    });
 
     const { result } = renderHook(() => useQuestionWorkflow(), {
       wrapper: JobContextProvider,
@@ -148,7 +150,7 @@ describe('useQuestionWorkflow Hook', () => {
     const submittedValues = {
       ...formValues,
       count: 1,
-      types: ['MCQ'] as any,
+      types: ['MCQ' as const],
       course_ids: ['lv-1', 'lv-2'],
     };
     await act(async () => { await result.current.handleFormSubmit(submittedValues); });
@@ -181,7 +183,9 @@ describe('useQuestionWorkflow Hook', () => {
   });
 
   it('verwendet nach einem Seitenwechsel die LV-Auswahl des Jobs', async () => {
-    (questionsApi.finalizeQuestions as any).mockResolvedValue({ finalized_count: 1 });
+    vi.mocked(questionsApi.finalizeQuestions).mockResolvedValue({
+      success: true, request_id: 'req-1', finalized_count: 1, message: '',
+    });
     const { result } = renderHook(() => useQuestionWorkflow(), { wrapper: JobContextProvider });
 
     act(() => {
@@ -201,15 +205,15 @@ describe('useQuestionWorkflow Hook', () => {
   });
 
   it('behält Entwürfe bei einem 404 der LV-Zuordnung und zeigt eine verständliche Meldung', async () => {
-    (questionsApi.generateQuestions as any).mockResolvedValue({ job_id: 'job-course-404', status: 'pending' });
-    (questionsApi.finalizeQuestions as any).mockRejectedValue(new ApiError('Course not found', 404));
+    vi.mocked(questionsApi.generateQuestions).mockResolvedValue({ job_id: 'job-course-404', status: 'pending' });
+    vi.mocked(questionsApi.finalizeQuestions).mockRejectedValue(new ApiError('Course not found', 404));
 
     const { result } = renderHook(() => useQuestionWorkflow(), { wrapper: JobContextProvider });
     await act(async () => {
       await result.current.handleFormSubmit({
         ...formValues,
         count: 1,
-        types: ['MCQ'] as any,
+        types: ['MCQ' as const],
         course_ids: ['deleted-course'],
       });
     });
@@ -230,7 +234,7 @@ describe('useQuestionWorkflow Hook', () => {
   });
 
   it('zeigt Lade- und Fortschrittszustand waehrend der Job laeuft', async () => {
-    (questionsApi.generateQuestions as any).mockResolvedValue({
+    vi.mocked(questionsApi.generateQuestions).mockResolvedValue({
       job_id: 'job-q-progress',
       status: 'pending',
     });
@@ -260,7 +264,7 @@ describe('useQuestionWorkflow Hook', () => {
   });
 
   it('legt Fragen in den State, wenn der Job erfolgreich abgeschlossen ist', async () => {
-    (questionsApi.generateQuestions as any).mockResolvedValue({
+    vi.mocked(questionsApi.generateQuestions).mockResolvedValue({
       job_id: 'job-q-success',
       status: 'pending',
     });
@@ -294,7 +298,7 @@ describe('useQuestionWorkflow Hook', () => {
   });
 
   it('setzt eine sichtbare Fehlermeldung, wenn der Job fehlschlaegt', async () => {
-    (questionsApi.generateQuestions as any).mockResolvedValue({
+    vi.mocked(questionsApi.generateQuestions).mockResolvedValue({
       job_id: 'job-q-failed',
       status: 'pending',
     });
@@ -323,7 +327,7 @@ describe('useQuestionWorkflow Hook', () => {
   });
 
   it('setzt eine Fehlermeldung, wenn der Start-API-Aufruf fehlschlaegt', async () => {
-    (questionsApi.generateQuestions as any).mockRejectedValue(new Error('Backend Fehler'));
+    vi.mocked(questionsApi.generateQuestions).mockRejectedValue(new Error('Backend Fehler'));
 
     const { result } = renderHook(() => useQuestionWorkflow(), {
       wrapper: JobContextProvider,
@@ -340,7 +344,7 @@ describe('useQuestionWorkflow Hook', () => {
 
   it('zeigt die Meldung des Backends, wenn das Modell nicht freigegeben ist', async () => {
     const message = 'Dieses Modell ist auf diesem Server nicht freigegeben.';
-    (questionsApi.generateQuestions as any).mockRejectedValue(new ApiError(message, 422));
+    vi.mocked(questionsApi.generateQuestions).mockRejectedValue(new ApiError(message, 422));
     const { result } = renderHook(() => useQuestionWorkflow(), { wrapper: JobContextProvider });
 
     await act(async () => { await result.current.handleFormSubmit(formValues); });
@@ -349,13 +353,21 @@ describe('useQuestionWorkflow Hook', () => {
   });
 
   it('bricht einen laufenden Job ab und raeumt den State auf', async () => {
-    (questionsApi.generateQuestions as any).mockResolvedValue({
+    vi.mocked(questionsApi.generateQuestions).mockResolvedValue({
       job_id: 'job-q-cancel',
       status: 'pending',
     });
-    (jobsApi.cancelJob as any).mockResolvedValue({
+    vi.mocked(jobsApi.cancelJob).mockResolvedValue({
       job_id: 'job-q-cancel',
+      job_type: 'generate_questions',
       status: 'failed',
+      progress: 0,
+      batch_current: 0,
+      batch_total: 0,
+      batch_retrying: false,
+      stage_label: null,
+      result_data: null,
+      error_message: null,
     });
 
     const { result } = renderHook(() => useQuestionWorkflow(), {

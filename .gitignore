@@ -50,6 +50,9 @@ htmlcov/
 nosetests.xml
 coverage.xml
 backend/reports/
+e2e/reports/
+e2e/playwright-report/
+e2e/test-results/
 *.cover
 *.py.cover
 .hypothesis/

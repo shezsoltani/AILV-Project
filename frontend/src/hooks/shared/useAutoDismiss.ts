@@ -7,5 +7,6 @@ export function useAutoDismiss(notice: string | boolean | null, dismiss: () => v
     if (!notice) return;
     const timer = setTimeout(dismiss, NOTICE_DISPLAY_TIME);
     return () => clearTimeout(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- dismiss ist bei jedem Rendern neu und würde den Timer neu starten
   }, [notice]);
 }

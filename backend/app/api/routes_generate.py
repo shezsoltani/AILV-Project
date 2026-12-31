@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, BackgroundTasks
 from sqlalchemy.orm import Session
 
-from ..models.generate_models import GenerateRequest, GenerateResponse
+from ..models.generate_models import GenerateRequest
 from ..models.job_models import JOB_TYPE_GENERATE_QUESTIONS, JobCreateResponse
 from ..services.validators.request_validator import GenerateRequestValidator
 from ..services.job_runner import run_questions_job

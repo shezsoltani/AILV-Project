@@ -1,3 +1,4 @@
+import type { ChangeEvent, FocusEvent, FormEvent } from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { beforeEach, describe, it, expect, vi } from 'vitest';
 import { useGenerateForm } from '../../hooks/questions/useGenerateForm';
@@ -8,6 +9,13 @@ const mockGetGenerationModels = vi.hoisted(() => vi.fn());
 vi.mock('../../services/generationModelsApi', () => ({
   getGenerationModels: mockGetGenerationModels,
 }));
+
+// Die Handler lesen nur diese Felder; ein vollständiges React-Event ist nicht nötig.
+const changeTopic = (value: string) =>
+  ({ target: { name: 'topic', value } }) as ChangeEvent<HTMLInputElement>;
+const blurTopic = (value: string) =>
+  ({ target: { name: 'topic', value } }) as FocusEvent<HTMLInputElement>;
+const submitEvent = () => ({ preventDefault: () => {} }) as FormEvent<HTMLFormElement>;
 
 const MODELS = [
   { provider: 'openai', model: 'gpt-4o', available: true, reason: null },
@@ -47,9 +55,7 @@ describe('useGenerateForm Hook', () => {
 
     // Simulation einer Eingabe ins "topic"-Feld
     act(() => {
-      result.current.handleInputChange({
-        target: { name: 'topic', value: 'Web Programmierung' }
-      } as any);
+      result.current.handleInputChange(changeTopic('Web Programmierung'));
     });
 
     expect(result.current.formValues.topic).toBe('Web Programmierung');
@@ -77,11 +83,11 @@ describe('useGenerateForm – Fehlermeldung zum Thema', () => {
   it('erscheint beim Verlassen des Feldes und verschwindet mit einem gültigen Thema', () => {
     const result = renderForm();
     const enterTopic = (value: string) =>
-      act(() => result.current.handleInputChange({ target: { name: 'topic', value } } as any));
+      act(() => result.current.handleInputChange(changeTopic(value)));
 
     enterTopic('KI');
     expect(result.current.errors.topic).toBeUndefined();
-    act(() => result.current.handleBlur({ target: { name: 'topic', value: 'KI' } } as any));
+    act(() => result.current.handleBlur(blurTopic('KI')));
     expect(result.current.errors.topic).toBe(TOPIC_ERROR);
 
     enterTopic('KI-Ethik');
@@ -93,7 +99,7 @@ describe('useGenerateForm – Fehlermeldung zum Thema', () => {
     const result = renderForm(onSubmit);
     await waitFor(() => expect(result.current.modelsLoading).toBe(false));
 
-    act(() => result.current.handleSubmit({ preventDefault: () => {} } as any));
+    act(() => result.current.handleSubmit(submitEvent()));
 
     expect(result.current.errors.topic).toBe(TOPIC_ERROR);
     expect(onSubmit).not.toHaveBeenCalled();
@@ -140,10 +146,10 @@ describe('useGenerateForm – KI-Auswahl', () => {
     expect(result.current.selectionValid).toBe(false);
 
     act(() => {
-      result.current.handleInputChange({ target: { name: 'topic', value: 'Datenbanken' } } as any);
+      result.current.handleInputChange(changeTopic('Datenbanken'));
     });
     act(() => {
-      result.current.handleSubmit({ preventDefault: () => {} } as any);
+      result.current.handleSubmit(submitEvent());
     });
     expect(onSubmit).not.toHaveBeenCalled();
   });

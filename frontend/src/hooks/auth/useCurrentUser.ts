@@ -31,6 +31,7 @@ export function useCurrentUser(): CurrentUser | null {
         isCancelled = true;
       };
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- user würde bei unbestätigter Adresse endlos neu laden
     [token, pathname]
   );
 

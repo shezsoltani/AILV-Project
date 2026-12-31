@@ -33,7 +33,6 @@ def test_courses_crud(client, test_user):
     # 4. Zweite LV anlegen
     res = client.post("/api/courses", json={"name": "Statistik"}, headers=headers)
     assert res.status_code == 201
-    course_b_id = res.json()["id"]
 
     # 5. Beide auflisten
     res = client.get("/api/courses", headers=headers)

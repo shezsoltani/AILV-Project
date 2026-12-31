@@ -10,6 +10,9 @@ from app.models.sql_models import (
 )
 from app.persistence import job_repository
 
+# Volle Stärke kostet je Testkonto fast eine halbe Sekunde.
+_FAST_BCRYPT = bcrypt.using(rounds=4)
+
 
 @pytest.fixture
 def test_password():
@@ -23,7 +26,7 @@ def user_factory(db_session, test_password):
         values = {
             "username": f"user_{identifier}",
             "email": f"user_{identifier}@example.com",
-            "password_hash": bcrypt.hash(test_password),
+            "password_hash": _FAST_BCRYPT.hash(test_password),
         }
         values.update(overrides)
         user = User(**values)

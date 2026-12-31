@@ -94,7 +94,7 @@ export function parseImportFile(text: string): EvaluationTestSetImport {
   let raw: unknown;
   try {
     // Ein BOM am Anfang (z. B. aus Windows-Editoren) stört JSON.parse.
-    raw = JSON.parse(text.replace(/^﻿/, ''));
+    raw = JSON.parse(text.replace(/^\uFEFF/, ''));
   } catch {
     throw new ImportFileError('Die Datei ist kein gültiges JSON.');
   }

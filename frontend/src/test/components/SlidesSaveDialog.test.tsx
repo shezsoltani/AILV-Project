@@ -10,7 +10,7 @@ const NO_COURSES: string[] = [];
 
 describe('SlidesSaveDialog – LV-Auswahl', () => {
   it('lädt mehrere LVs und übergibt die Auswahl beim Speichern', async () => {
-    (coursesApi.listCourses as any).mockResolvedValue([
+    vi.mocked(coursesApi.listCourses).mockResolvedValue([
       { id: 'course-a', name: 'Algorithmen', created_at: '', question_count: 0 },
       { id: 'course-b', name: 'Datenbanken', created_at: '', question_count: 0 },
     ]);
@@ -25,7 +25,7 @@ describe('SlidesSaveDialog – LV-Auswahl', () => {
   });
 
   it('zeigt einen verständlichen Hinweis und erlaubt Speichern ohne Zuordnung bei Ladefehler', async () => {
-    (coursesApi.listCourses as any).mockRejectedValue(new Error('offline'));
+    vi.mocked(coursesApi.listCourses).mockRejectedValue(new Error('offline'));
     const onSave = vi.fn();
     render(<SlidesSaveDialog isOpen onClose={vi.fn()} onSave={onSave} defaultTopic="Grundlagen" defaultCourseIds={NO_COURSES} />);
 
