@@ -16,29 +16,56 @@
   flex-direction: column;
   justify-content: center;
   gap: 0.75rem;
-  padding: 1rem 1.25rem 0.75rem;
+  padding: 0.75rem 0.75rem 0.5rem;
   background: var(--color-bg-secondary);
 }
 
+/* Der Dialog füllt das Fenster, damit die Folie so groß wie möglich wird */
 .questions-modal-overlay:has(.slides-preview) {
-  padding: var(--spacing-md);
+  padding: 0;
 }
 
 /* --slide-surround ist die Höhe von allem außer der Folie */
 .questions-modal:has(> .slides-preview) {
-  --slide-surround: 16.25rem;
+  --slide-surround: 11.25rem;
 
-  width: min(110rem, 100%);
+  width: 100%;
+  height: 100%;
   max-height: 100%;
+  border-radius: 0;
+}
+
+.questions-modal > .slides-preview {
+  flex: 1 0 auto;
+}
+
+/* Kopf und Aktionen brauchen neben der Folie wenig Höhe */
+.questions-modal:has(> .slides-preview) > .questions-modal-header {
+  padding-block: 0.25rem;
+}
+
+.questions-modal:has(> .slides-preview) > .questions-modal-actions {
+  padding-block: 0.5rem;
+}
+
+/* Meldungen stehen zwischen den Knöpfen statt in einer eigenen Zeile */
+.questions-modal:has(> .slides-preview) > .questions-modal-actions > :is(.success-banner, .form-helper) {
+  flex: 1 1 20rem;
+  order: 1;
+  padding-block: 0.375rem;
+}
+
+.questions-modal:has(> .slides-preview) > .questions-modal-actions > :is(button, .export-dropdown):not(.questions-modal-actions-start) {
+  order: 2;
 }
 
 /* Im Archiv steht über der Folie noch die LV-Zuordnung */
 .questions-modal:has(> .archive-question-courses) {
-  --slide-surround: 19.25rem;
+  --slide-surround: 15rem;
 }
 
-/* Platz für die Meldung nach dem Speichern und den Hinweis auf offene Änderungen */
-.questions-modal:has(> .slides-preview):has(.success-banner, .questions-modal-actions > .form-helper) {
+/* Im Archiv steht die Meldung nach dem Speichern in einer eigenen Zeile */
+.questions-modal:has(> .slides-preview):has(> .success-banner) {
   --slide-message: 4.25rem;
 }
 
@@ -369,6 +396,41 @@
   gap: var(--spacing-md);
 }
 
+.slides-preview__stage:focus {
+  outline: none;
+}
+
+/* Vollbild: nur die Folie, die Navigation erscheint beim Zeigen oder mit der Tastatur */
+.slides-preview__stage:fullscreen {
+  padding: 0;
+  background: #000;
+}
+
+.slides-preview__stage:fullscreen > .slides-preview__frame {
+  width: min(100vw, 100vh * 16 / 9);
+  border: none;
+  box-shadow: none;
+}
+
+.slides-preview__stage:fullscreen > .slides-preview__regenerate {
+  display: none;
+}
+
+.slides-preview__stage:fullscreen > .slides-preview__nav {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 0.75rem;
+  background: var(--color-bg-card);
+}
+
+@media (hover: hover) {
+  .slides-preview__stage:fullscreen > .slides-preview__nav:not(:hover, :has(:focus-visible)) {
+    opacity: 0;
+  }
+}
+
 /* Übersicht aller Folien; sie bestimmt die Höhe des Dialogs nicht mit, sondern scrollt */
 .slides-preview__filmstrip {
   position: relative;
@@ -604,6 +666,15 @@
   .slides-preview__nav {
     order: -1;
     justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .slides-preview__nav > .secondary-button {
+    padding-inline: 0.75rem;
+  }
+
+  .slides-preview__fullscreen-label {
+    display: none;
   }
 
   .slides-preview__notes {

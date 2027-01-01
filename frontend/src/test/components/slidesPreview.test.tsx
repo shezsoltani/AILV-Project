@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { SlidesPreview } from '../../components/slides';
 import type { SlideDraft } from '../../types/slides';
 
@@ -70,6 +70,16 @@ describe('SlidesPreview Component', () => {
     expect(screen.getByText(/Folie 1 von 12/i)).toBeInTheDocument();
   });
 
+  it('navigiert mit den Tasten eines Presenters', () => {
+    render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} />);
+
+    fireEvent.keyDown(window, { key: 'PageDown' });
+    expect(screen.getByText(/Folie 2 von 12/i)).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'PageUp' });
+    expect(screen.getByText(/Folie 1 von 12/i)).toBeInTheDocument();
+  });
+
   it('springt über die Folienübersicht zur gewählten Folie', () => {
     render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} />);
 
@@ -95,6 +105,54 @@ describe('SlidesPreview Component', () => {
     expect(screen.queryByLabelText('Freitext')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Punkt hinzufügen' })).toBeInTheDocument();
   });
+});
+
+describe('SlidesPreview Component – Vollbild', () => {
+  function mockFullscreen(isEnabled: boolean) {
+    let element: Element | null = null;
+    const change = (next: Element | null) => {
+      element = next;
+      fireEvent(document, new Event('fullscreenchange'));
+    };
+    Object.defineProperties(document, {
+      fullscreenEnabled: { configurable: true, value: isEnabled },
+      fullscreenElement: { configurable: true, get: () => element },
+      exitFullscreen: { configurable: true, value: vi.fn(async () => change(null)) },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', {
+      configurable: true,
+      value: vi.fn(async function open(this: HTMLElement) { change(this); }),
+    });
+  }
+
+  afterEach(() => {
+    for (const name of ['fullscreenEnabled', 'fullscreenElement', 'exitFullscreen']) {
+      Reflect.deleteProperty(document, name);
+    }
+    Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen');
+  });
+
+  it('zeigt die Folie ohne Übersicht und Notizen im Vollbild und beendet es wieder', async () => {
+    mockFullscreen(true);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Vollbild' }));
+    const exitButton = await screen.findByRole('button', { name: 'Vollbild beenden' });
+    expect(document.fullscreenElement).toContainElement(screen.getByRole('group'));
+    expect(document.fullscreenElement).not.toContainElement(screen.getByRole('navigation', { name: 'Folienübersicht' }));
+
+    fireEvent.click(exitButton);
+    expect(await screen.findByRole('button', { name: 'Vollbild' })).toBeInTheDocument();
+  });
+
+  it.each([[false, false], [true, true]])(
+    'bietet kein Vollbild an, wenn der Browser es nicht kann oder bearbeitet wird',
+    (isEnabled, isEditing) => {
+      mockFullscreen(isEnabled);
+      render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} isEditing={isEditing} />);
+      expect(screen.queryByRole('button', { name: 'Vollbild' })).not.toBeInTheDocument();
+    }
+  );
 });
 
 describe('SlidesPreview Component – Freitext', () => {

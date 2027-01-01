@@ -1,12 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize, Minimize, RefreshCw } from 'lucide-react';
 import logo from '../../assets/fh_logo.png';
 import type { SlideDraft } from '../../types/slides';
+import { useFullscreen } from '../../hooks/slides/useFullscreen';
 import { useSlideFit } from '../../hooks/slides/useSlideFit';
 import { FormattedText } from '../shared/FormattedText';
 import { SlideContent } from './SlideContent';
 import { getFrameClassName } from './slideFrame';
 import { SlideThumbnail } from './SlideThumbnail';
+
+// Presenter schicken Bild auf und Bild ab statt der Pfeiltasten.
+const PREVIOUS_KEYS = ['ArrowLeft', 'PageUp'];
+const NEXT_KEYS = ['ArrowRight', 'PageDown'];
 
 interface SlidesPreviewProps {
   slides: SlideDraft[];
@@ -21,6 +26,8 @@ export const SlidesPreview: React.FC<SlidesPreviewProps> = ({
 }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const activeThumbRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const { isSupported: canPresent, isFullscreen, toggleFullscreen } = useFullscreen(stageRef);
 
   useEffect(
     function keepActiveThumbVisible() {
@@ -45,11 +52,13 @@ export const SlidesPreview: React.FC<SlidesPreviewProps> = ({
         return;
       }
 
-      if (event.key === 'ArrowLeft') {
+      if (PREVIOUS_KEYS.includes(event.key)) {
+        event.preventDefault();
         setCurrentIndex((index) => Math.max(index - 1, 0));
       }
 
-      if (event.key === 'ArrowRight') {
+      if (NEXT_KEYS.includes(event.key)) {
+        event.preventDefault();
         setCurrentIndex((index) => Math.min(index + 1, slides.length - 1));
       }
     };
@@ -75,7 +84,7 @@ export const SlidesPreview: React.FC<SlidesPreviewProps> = ({
 
   return (
     <section className={`slides-preview${showNotes ? ' slides-preview--with-notes' : ''}`} aria-label="Folien-Vorschau">
-      <div className="slides-preview__stage">
+      <div ref={stageRef} className="slides-preview__stage" tabIndex={-1}>
       {onRegenerate && (
         <button
           className="secondary-button slides-preview__regenerate"
@@ -131,6 +140,17 @@ export const SlidesPreview: React.FC<SlidesPreviewProps> = ({
           Weiter
           <ChevronRight aria-hidden="true" />
         </button>
+        {canPresent && !isEditing && (
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={toggleFullscreen}
+            aria-label={isFullscreen ? 'Vollbild beenden' : 'Vollbild'}
+          >
+            {isFullscreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
+            <span className="slides-preview__fullscreen-label">{isFullscreen ? 'Vollbild beenden' : 'Vollbild'}</span>
+          </button>
+        )}
       </div>
       </div>
 
