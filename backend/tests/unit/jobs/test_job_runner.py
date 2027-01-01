@@ -241,7 +241,8 @@ async def test_questions_job_batch_error_sets_failed_status(
 
     assert job.status == "failed"
     assert job.error_message == UNEXPECTED_ERROR
-    assert "LLM nicht erreichbar" in caplog.text
+    assert f"Job {job_id} failed" in caplog.text
+    assert "RuntimeError: LLM nicht erreichbar" in caplog.text
 
 
 async def test_questions_job_batch_error_closes_session(
@@ -404,7 +405,8 @@ async def test_slides_job_batch_error_sets_failed_status(
 
     assert job.status == "failed"
     assert job.error_message == UNEXPECTED_ERROR
-    assert "Slide-Fehler" in caplog.text
+    assert f"Job {job_id} failed" in caplog.text
+    assert "RuntimeError: Slide-Fehler" in caplog.text
 
 
 async def test_slides_job_batch_error_closes_session(

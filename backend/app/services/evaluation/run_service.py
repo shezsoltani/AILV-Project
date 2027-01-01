@@ -193,7 +193,7 @@ async def run_evaluation_job(
                 if answer is None:
                     error = "Das Modell hat eine leere Antwort geliefert."
             except Exception as exc:  # Fehler betrifft nur diese Frage
-                logger.warning("Evaluation item %s failed", item.id, exc_info=True)
+                logger.warning("Job %s: evaluation item %s failed", job_id, item.id, exc_info=True)
                 error = _error_text(exc)
             duration_ms = max(0, round((time.perf_counter() - started) * 1000))
 
@@ -216,7 +216,7 @@ async def run_evaluation_job(
                 db.rollback()
                 _ensure_run_exists(db, run_id)
                 # Nur die Frage wurde inzwischen gelöscht: überspringen, weiter mit der nächsten.
-                logger.info("Evaluation item %s deleted during run %s; skipped.", item.id, run_id)
+                logger.info("Job %s: evaluation item %s was deleted, skipped", job_id, item.id)
 
             update_job(
                 db, job_id,
@@ -244,31 +244,31 @@ async def run_evaluation_job(
         )
 
     except JobCancelledError:
-        _cleanup(db, lambda: evaluation_repo.set_run_status(db, run_id, "failed", finished=True))
+        _cleanup(db, job_id, lambda: evaluation_repo.set_run_status(db, run_id, "failed", finished=True))
     except _RunDeletedError:
-        _cleanup(db, lambda: update_job(
+        _cleanup(db, job_id, lambda: update_job(
             db, job_id, status="failed", error_message=TEST_SET_DELETED,
         ))
     except Exception as exc:
-        logger.exception("Evaluation run %s failed", run_id)
+        logger.exception("Job %s failed (evaluation run %s)", job_id, run_id)
         message = _error_text(exc)
 
         def mark_failed() -> None:
             evaluation_repo.set_run_status(db, run_id, "failed", finished=True)
             update_job(db, job_id, status="failed", error_message=message)
 
-        _cleanup(db, mark_failed)
+        _cleanup(db, job_id, mark_failed)
     finally:
         db.close()
 
 
-def _cleanup(db: Session, action: Callable[[], None]) -> None:
+def _cleanup(db: Session, job_id: UUID, action: Callable[[], None]) -> None:
     """Status nach einem Fehler setzen, ohne dass ein zweiter Fehler den Hintergrund-Task sprengt."""
     try:
         db.rollback()
         action()
     except Exception:
-        logger.exception("Could not record final state of evaluation run")
+        logger.exception("Job %s: final state could not be saved", job_id)
         db.rollback()
 
 

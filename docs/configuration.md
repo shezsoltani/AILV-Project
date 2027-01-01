@@ -6,16 +6,15 @@ Nach einer Änderung das Backend neu starten: `docker compose up -d backend`
 
 ## Pflichtangaben
 
-Fehlt einer dieser Werte, startet das Backend nicht.
+Fehlt einer dieser Werte, startet das Backend nicht. Die Meldung im Log nennt die fehlenden Variablen.
 
 | Variable | Bedeutung |
 |---|---|
 | `JWT_SECRET_KEY` | Schlüssel für die Anmelde-Token, zum Beispiel aus `openssl rand -hex 32`. Ein neuer Wert meldet alle ab. |
 | `SMTP_HOST`, `SMTP_USER`, `SMTP_PASSWORD` | Zugang zum Mailserver, er muss STARTTLS unterstützen |
-| `SMTP_PORT` | Port des Mailservers, üblich ist `587` |
 | `MAIL_FROM` | Absenderadresse |
 
-E-Mails verschickt die App nur zum Bestätigen der Adresse und zum Zurücksetzen des Passworts.
+Der Port steht in `SMTP_PORT`, Standard ist `587`. E-Mails verschickt die App nur zum Bestätigen der Adresse und zum Zurücksetzen des Passworts.
 
 **Zum Testen** eignet sich ein Dienst wie [Mailtrap](https://mailtrap.io), der E-Mails nur abfängt.
 
@@ -40,8 +39,6 @@ E-Mails verschickt die App nur zum Bestätigen der Adresse und zum Zurücksetzen
 | `EVALUATION_MATCH_THRESHOLD` | `0.80` | Ab diesem Score gilt eine Antwort als übereinstimmend, 0 bis 1 |
 
 Kleine lokale Modelle kommen mit kleineren Batches besser zurecht.
-
-`docker-compose.prod.yml` reicht `OLLAMA_*` und `EVALUATION_*` nicht an das Backend weiter. Dort gelten die Standardwerte, Ollama ist also aus.
 
 ## Adressen
 
@@ -80,3 +77,11 @@ Alle Grenzen gelten innerhalb von `RATE_LIMIT_WINDOW_SECONDS` (Standard `900`). 
 | `JWT_ALGORITHM` | `HS256` | Signaturverfahren der Token |
 | `TRUST_PROXY_HEADERS` | `false` | IP-Adresse aus dem Header des Proxys lesen. Nur hinter einem eigenen Proxy einschalten; `docker-compose.prod.yml` setzt `true`. |
 | `ENABLE_DOCS` | `false` | Swagger UI unter `/docs`. `docker-compose.yml` schaltet sie immer ein. |
+
+## Logging
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `LOG_LEVEL` | `INFO` | Ab dieser Stufe schreibt das Backend ins Log: `DEBUG`, `INFO`, `WARNING`, `ERROR` oder `CRITICAL`. Bei einem anderen Wert startet es nicht. |
+
+Jede Meldung beginnt mit Zeitpunkt, Stufe und Modul, auch die von Uvicorn. Das Format steht in `backend/app/server.py`. `DEBUG` ist nur für die Entwicklung gedacht, weil dann auch Prompts samt Unterlagen im Log stehen.

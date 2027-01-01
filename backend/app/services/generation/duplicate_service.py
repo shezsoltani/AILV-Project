@@ -73,7 +73,7 @@ def _split_by_knowledge(questions: list[dict], notes: dict[int, dict]) -> tuple[
 
 
 def _parse_replacements(
-    llm_response: str, originals: list[dict], covered: list[str]
+    llm_response: str, originals: list[dict], covered: list[str], request_id: UUID
 ) -> tuple[dict[str, dict], list[str]]:
     known = {_normalize(knowledge) for knowledge in covered}
     replacements = {}
@@ -87,7 +87,7 @@ def _parse_replacements(
                 raise ContentValidationError(f"Replacement tests covered knowledge '{item['knowledge']}'")
         except ContentValidationError as e:
             # Eine unbrauchbare Ersatzfrage soll die brauchbaren nicht verwerfen.
-            logger.info("REPLACE_DUPLICATES: replacement skipped: %s", e)
+            logger.info("REPLACE_DUPLICATES: replacement skipped (request %s): %s", request_id, e)
             continue
         known.add(key)
         new_knowledge.append(item["knowledge"])
@@ -133,7 +133,7 @@ async def _find_duplicates(run: Callable, topic: str, questions: list[dict]) -> 
 
 
 async def _replace(
-    run: Callable, req: GenerateRequest, originals: list[dict], covered: list[str]
+    run: Callable, request_id: UUID, req: GenerateRequest, originals: list[dict], covered: list[str]
 ) -> tuple[dict[str, dict], list[str]]:
     context = {
         "topic": req.topic,
@@ -148,7 +148,8 @@ async def _replace(
         "upload_context": req.upload_context,
     }
     return await _request(
-        run, "REPLACE_DUPLICATES", context, lambda response: _parse_replacements(response, originals, covered),
+        run, "REPLACE_DUPLICATES", context,
+        lambda response: _parse_replacements(response, originals, covered, request_id),
     )
 
 
@@ -181,7 +182,7 @@ async def generate_duplicate_replacements(
         package, pending = pending[:size], pending[size:]
         on_progress(100 * len(replacements) // len(duplicates), STAGE_LABEL)
         try:
-            new, new_knowledge = await _replace(run, req, package, covered)
+            new, new_knowledge = await _replace(run, request_id, req, package, covered)
         except AppError:
             logger.warning("REPLACE_DUPLICATES failed (request %s), keeping duplicates", request_id, exc_info=True)
             continue
