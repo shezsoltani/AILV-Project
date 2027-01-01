@@ -19,7 +19,7 @@ function SlideVersion({ heading, slide }: SlideVersionProps) {
   return (
     <section className="slide-comparison__version" aria-label={heading}>
       <h3 className="slide-comparison__heading">{heading}</h3>
-      <div ref={frameRef} className={`slides-preview__frame ${getFrameClassName(slide.slide_type)}`}>
+      <div ref={frameRef} className={`slides-preview__frame ${getFrameClassName(slide)}`}>
         <SlideContent slide={slide} />
       </div>
       {slide.notes && (

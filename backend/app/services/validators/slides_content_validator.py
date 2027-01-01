@@ -1,4 +1,3 @@
-import math
 from typing import NamedTuple
 
 from ...core.exceptions import SlidesContentValidationError
@@ -7,25 +6,27 @@ from ...models.slides_models import (
     FREETEXT_MAX_WORDS,
     FREETEXT_MIN_WORDS,
 )
-from ..slide_text import count_words
+from ..slide_text import count_words, split_sub_point
 
 PLACEHOLDER_STRINGS = {"...", "placeholder", "tbd", "todo", "lorem ipsum"}
 
 MIN_BULLET_WORDS = 3
 MAX_BULLET_WORDS = 18
+MAX_SUB_POINTS = 8
 MAX_TEXT_WORDS = 60
+MIN_OPEN_CASE_WORDS = 20
 MIN_NOTES_WORDS = 20
 MAX_NOTES_WORDS = 250
 MAX_CODE_LINES = 15
 MAX_CODE_LINE_LENGTH = 80
-EXAMPLE_RATIO = 0.30
-LAYOUTS_WITHOUT_EXAMPLES = ("objectives", "question")
+MAX_EXAMPLE_WORDS = 60
 
 
 class LayoutRule(NamedTuple):
     min_bullets: int
     max_bullets: int
     has_text: bool = False
+    max_words: int = MAX_TEXT_WORDS
 
 
 BULLET_RULES = {
@@ -36,12 +37,15 @@ BULLET_RULES = {
 
 LAYOUT_RULES = {
     "objectives": LayoutRule(2, 5),
+    "agenda":     LayoutRule(2, 8),
+    "section":    LayoutRule(0, 0),
     "bullets":    LayoutRule(3, 6),
     "definition": LayoutRule(2, 4, has_text=True),
     "comparison": LayoutRule(0, 2),
     "process":    LayoutRule(3, 6),
-    "example":    LayoutRule(0, 5, has_text=True),
+    "example":    LayoutRule(0, 5, has_text=True, max_words=70),
     "question":   LayoutRule(0, 5, has_text=True),
+    "discussion": LayoutRule(0, 0, has_text=True, max_words=120),
     "code":       LayoutRule(1, 4, has_text=True),
 }
 
@@ -90,6 +94,33 @@ def _validate_text_list(
             )
 
 
+def _validate_sub_points(bullets: list[str], position: int, error_cls: type[Exception]) -> None:
+    points = [split_sub_point(bullet) for bullet in bullets]
+    if points and points[0][1]:
+        raise error_cls(f"Slide at position {position}: the first bullet must be a main point without leading '- '.")
+    if any(not text for text, _ in points):
+        raise error_cls(f"Slide at position {position}: a sub-point is empty.")
+    sub_points = sum(is_sub_point for _, is_sub_point in points)
+    if sub_points > MAX_SUB_POINTS:
+        raise error_cls(f"Slide at position {position} has {sub_points} sub-points (max. {MAX_SUB_POINTS}).")
+
+
+def _validate_bullet_lengths(bullets: list[str], layout: str | None, position: int, error_cls: type[Exception]) -> None:
+    points = [split_sub_point(bullet) for bullet in bullets]
+    for i, (text, is_sub_point) in enumerate(points):
+        introduces_sub_points = i + 1 < len(points) and points[i + 1][1]
+        # Kapitelnamen, Antworten und Oberbegriffe dürfen einzelne Wörter sein.
+        may_be_short = layout in ("agenda", "question") or is_sub_point or introduces_sub_points
+        min_words = 1 if may_be_short else MIN_BULLET_WORDS
+        words = count_words(text)
+        if not min_words <= words <= MAX_BULLET_WORDS:
+            raise error_cls(
+                f"Slide at position {position}: bullet has {words} word(s), allowed are "
+                f"{min_words}-{MAX_BULLET_WORDS}. State one point briefly and move details "
+                f"into 'notes'. Got: '{text}'."
+            )
+
+
 def _validate_columns(columns: object, position: int, error_cls: type[Exception]) -> None:
     if not isinstance(columns, list) or not 2 <= len(columns) <= 3:
         raise error_cls(f"Comparison slide at position {position} needs 2 or 3 entries in 'columns'.")
@@ -135,6 +166,7 @@ def validate_slide_fields(
     is_freetext = freetext and slide_type == "content"
 
     _validate_text_list(bullets, "bullets", position, error_cls)
+    _validate_sub_points(bullets, position, error_cls)
     if is_freetext:
         if bullets:
             raise error_cls(
@@ -144,36 +176,37 @@ def validate_slide_fields(
         validate_freetext_body(item.get("body_text"), position, error_cls)
     else:
         rule = LAYOUT_RULES[layout] if layout else BULLET_RULES[slide_type]
-        if not rule.min_bullets <= len(bullets) <= rule.max_bullets:
+        # Unterpunkte zählen für das Minimum mit, für das Maximum gilt MAX_SUB_POINTS.
+        main_points = sum(not split_sub_point(bullet)[1] for bullet in bullets)
+        if len(bullets) < rule.min_bullets or main_points > rule.max_bullets:
             raise error_cls(
                 f"Slide at position {position} ('{layout or slide_type}') must have "
-                f"{rule.min_bullets}–{rule.max_bullets} bullets, got {len(bullets)}."
+                f"{rule.min_bullets}–{rule.max_bullets} bullets, got {main_points}."
             )
         if rule.has_text:
             _validate_text_list([item.get("body_text")], "body_text", position, error_cls)
             words = count_words(item["body_text"])
             if layout == "code":
                 _validate_code(item["body_text"], position, error_cls)
-            elif words > MAX_TEXT_WORDS:
+            elif words > rule.max_words:
                 raise error_cls(
                     f"Slide at position {position}: 'body_text' has {words} words "
-                    f"(max. {MAX_TEXT_WORDS}). Move details into 'notes'."
+                    f"(max. {rule.max_words}). Move details into 'notes'."
                 )
+
+    if layout == "example" and not bullets:
+        words = count_words(item["body_text"])
+        if words < MIN_OPEN_CASE_WORDS:
+            raise error_cls(
+                f"Slide at position {position}: a case study without 'bullets' must tell the case in at least "
+                f"{MIN_OPEN_CASE_WORDS} words in 'body_text', got {words}."
+            )
 
     if layout == "comparison":
         _validate_columns(item.get("columns"), position, error_cls)
 
     if slide_type == "content":
-        # Antwortmöglichkeiten einer Verständnisfrage dürfen einzelne Wörter sein.
-        min_words = 1 if layout == "question" else MIN_BULLET_WORDS
-        for bullet in bullets:
-            words = count_words(bullet)
-            if not min_words <= words <= MAX_BULLET_WORDS:
-                raise error_cls(
-                    f"Slide at position {position}: bullet has {words} word(s), allowed are "
-                    f"{min_words}-{MAX_BULLET_WORDS}. State one point briefly and move details "
-                    f"into 'notes'. Got: '{bullet}'."
-                )
+        _validate_bullet_lengths(bullets, layout, position, error_cls)
 
     examples = item.get("examples", [])
     _validate_text_list(examples, "examples", position, error_cls)
@@ -182,6 +215,10 @@ def validate_slide_fields(
             f"Slide at position {position} ('{slide_type}') must not contain examples. "
             f"Set 'examples' to an empty array []."
         )
+    for example in examples:
+        words = count_words(example)
+        if words > MAX_EXAMPLE_WORDS:
+            raise error_cls(f"Slide at position {position}: example has {words} words (max. {MAX_EXAMPLE_WORDS}).")
 
     _validate_notes(item.get("notes"), position, layout is not None, error_cls)
 
@@ -199,9 +236,6 @@ def validate_slides_content(
         raise SlidesContentValidationError(
             f"Expected {len(outline)} slides, got {len(data)}."
         )
-
-    content_slide_count = 0
-    content_slides_with_example = 0
 
     for i, (item, outline_item) in enumerate(zip(data, outline)):
         if not isinstance(item, dict):
@@ -234,17 +268,3 @@ def validate_slides_content(
 
         layout = outline_item.get("layout")
         validate_slide_fields(item, layout, freetext, SlidesContentValidationError)
-
-        if item["slide_type"] == "content" and layout not in LAYOUTS_WITHOUT_EXAMPLES:
-            content_slide_count += 1
-            if item.get("examples") or layout in ("example", "code"):
-                content_slides_with_example += 1
-
-    if content_slide_count > 0:
-        required = math.ceil(content_slide_count * EXAMPLE_RATIO)
-        if content_slides_with_example < required:
-            raise SlidesContentValidationError(
-                f"At least {required} of {content_slide_count} content slide(s) "
-                f"({int(EXAMPLE_RATIO * 100)} %, rounded up) must have at least one entry "
-                f"in 'examples'. Only {content_slides_with_example} slide(s) do."
-            )

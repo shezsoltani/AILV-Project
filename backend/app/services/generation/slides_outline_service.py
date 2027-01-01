@@ -9,6 +9,15 @@ from .stage_runner import StageRunner, run_stage
 from ..llm_provider import LLMProvider
 from ...models.slides_models import DEFAULT_CONTENT_MODE
 
+# Steht auch in der Vorlage SLIDES_OUTLINE, bei langen Decks hält sich die KI aber nicht daran.
+SLIDES_PER_EXAMPLE = 7
+
+
+def _limit_examples(outline: list[dict]) -> None:
+    planned = [slide for slide in outline if slide.get("example") not in (None, "", "null")]
+    for slide in planned[max(1, len(outline) // SLIDES_PER_EXAMPLE):]:
+        slide["example"] = None
+
 
 async def generate_valid_slides_outline(
     db: Session,
@@ -44,6 +53,8 @@ async def generate_valid_slides_outline(
             for slide in outline:
                 if slide.get("layout") == "null":
                     slide["layout"] = None
+            if custom_prompt is None:
+                _limit_examples(outline)
             return outline
 
         except (LLMJSONError, SlideOutlineValidationError) as e:

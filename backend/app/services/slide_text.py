@@ -29,6 +29,14 @@ def split_formulas(text: str) -> list[tuple[str, bool]]:
     return [(part, i % 2 == 1) for i, part in enumerate(parts) if part]
 
 
+# Ein Stichpunkt mit "- " am Anfang ist ein Unterpunkt des vorherigen.
+# Gleiche Regel wie in frontend/src/utils/subPoint.ts
+def split_sub_point(text: str) -> tuple[str, bool]:
+    """Gibt den Text ohne Kennzeichen zurück und ob es ein Unterpunkt ist."""
+    is_sub_point = text.startswith("- ")
+    return (text[2:].strip() if is_sub_point else text), is_sub_point
+
+
 # Eine Formel zählt wie eine kurze Aussage, egal wie lang ihr LaTeX ist.
 def count_words(text: str) -> int:
     return len(FORMULA_PATTERN.sub(" x x x ", text).split())

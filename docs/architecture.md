@@ -59,7 +59,9 @@ Batches kennen einander nicht. Ab zwei Batches sucht `DEDUPLICATE` deshalb in al
 | `SLIDES_CONTENT` | Inhalt und Sprechernotizen passend zum Layout |
 | `SLIDES_IMPROVE` | Fachlich, sprachlich und didaktisch prüfen. Anzahl, Reihenfolge, Typ und Layout bleiben. |
 
-Welche Felder ein Layout füllt und wie viel Text erlaubt ist, steht in `LAYOUT_RULES` in `validators/slides_content_validator.py`. Mindestens 30 % der Inhaltsfolien brauchen ein konkretes Beispiel, Lernziele und Verständnisfragen zählen dabei nicht mit.
+Das Muster folgt den Folien der FH: kurze Titel, Punkte mit Unterpunkten und ab 12 Folien eine Agenda, ab 17 Folien auch Kapitelfolien. Farben und Maße stehen in `pptx_export_service.py` und für die Vorschau in `slides.css`. Logo und Titelbild liegen in `backend/app/assets/images` und `frontend/src/assets`; ein Austausch betrifft beide Ordner.
+
+Welche Felder ein Layout füllt und wie viel Text erlaubt ist, steht in `LAYOUT_RULES` in `validators/slides_content_validator.py`. Jede Einheit beginnt mit einem Fallbeispiel, die Folie danach löst es und stellt damit das Thema vor. Alle weiteren Folien bauen darauf auf; `link` in der Gliederung hält fest, wie eine Folie an die vorherige anschließt. Ein „Bsp.“ steht nur dort, wo die Gliederung für schwierigen Stoff eines vorsieht.
 
 ### Neu generieren
 

@@ -166,7 +166,27 @@ def test_bullet_mode_prompts_describe_every_layout(lang):
     context = {**_BASE, "language": lang, "content_mode": "bullets"}
     for stage in ("SLIDES_OUTLINE", "SLIDES_CONTENT"):
         text = render_template(_SLIDES_TEMPLATES[(stage, lang)], context)
-        assert [layout for layout in get_args(SlideLayout) if f'- "{layout}":' not in text] == []
+        # Auswahlfragen gibt es nur noch in älteren Decks.
+        assert [layout for layout in get_args(SlideLayout) if f'- "{layout}":' not in text] == ["question"]
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+@pytest.mark.parametrize("layout", ["question", "discussion"])
+def test_slides_revise_explains_choice_questions_only_for_existing_ones(lang, layout):
+    text = render_template(_SLIDES_TEMPLATES[("SLIDES_REVISE", lang)], {
+        **_BASE, "language": lang, "content_mode": "bullets", "slide_type": "content", "layout": layout,
+        "instruction": None, "slide_raw": "{}", "other_slides": "[]",
+    })
+    assert ('- "question":' in text) == (layout == "question")
+
+
+@pytest.mark.parametrize("lang", ["de", "en"])
+@pytest.mark.parametrize(("slide_count", "unused_layouts"), [(11, 2), (12, 1), (16, 1), (17, 0)])
+def test_slides_outline_plans_agenda_and_chapters_only_for_larger_decks(lang, slide_count, unused_layouts):
+    context = {**_BASE, "language": lang, "content_mode": "bullets", "slide_count": slide_count}
+    text = render_template(_SLIDES_TEMPLATES[("SLIDES_OUTLINE", lang)], context)
+    unused = "Bei diesem Umfang nicht verwenden" if lang == "de" else "Do not use for this number of slides"
+    assert text.count(unused) == unused_layouts
 
 
 @pytest.mark.parametrize("lang", ["de", "en"])

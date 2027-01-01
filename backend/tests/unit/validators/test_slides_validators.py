@@ -61,7 +61,7 @@ def _content_slide(position: int, slide_type: str, title: str,
 def _valid_content(outline: list[dict]) -> list[dict]:
     """Erstellt valide Content-Slides passend zur Outline.
 
-    Alle content-Slides erhalten ein Beispiel, damit die 30%-Ratio immer erfüllt ist.
+    Alle content-Slides erhalten ein Beispiel.
     """
     slides = []
     for o in outline:
@@ -250,14 +250,21 @@ class TestSlidesContentValidator:
         with pytest.raises(SlidesContentValidationError, match="examples"):
             validate_slides_content(content, outline)
 
-    def test_too_few_content_slides_with_examples_raises(self):
-        """Mindestens 30 % der content-Slides brauchen ein Beispiel."""
-        outline = _outline(5)  # 3 content-Slides → ceil(3*0.3)=1 mit Beispiel nötig
+    def test_slides_without_examples_are_accepted(self):
+        """Ohne Pflichtquote muss die KI keine Füllbeispiele schreiben."""
+        outline = _outline(5)
         content = _valid_content(outline)
-        # Alle Beispiele entfernen
         for slide in content:
             slide["examples"] = []
-        with pytest.raises(SlidesContentValidationError, match="examples"):
+        validate_slides_content(content, outline)
+
+    def test_overlong_example_raises(self):
+        outline = _outline(3)
+        content = _valid_content(outline)
+        content[1]["examples"] = ["wort " * 60]
+        validate_slides_content(content, outline)
+        content[1]["examples"] = ["wort " * 61]
+        with pytest.raises(SlidesContentValidationError, match="61 words"):
             validate_slides_content(content, outline)
 
 
@@ -329,19 +336,12 @@ class TestSlidesImproveValidator:
         with pytest.raises(SlidesImproveValidationError, match="bullet count"):
             validate_slides_improve(imp, orig)
 
-    def test_examples_removed_raises(self):
-        """Existierende Beispiele dürfen nicht vollständig entfernt werden."""
+    def test_unhelpful_examples_may_be_removed(self):
         orig = self._original()
         imp = self._improved()
-        # Ersten content-Slide im improved: Beispiele entfernen
-        # (Original hat dort mind. 1 Beispiel durch _valid_content)
-        for i, slide in enumerate(imp):
-            if slide["slide_type"] == "content":
-                assert orig[i]["examples"], "Setup-Fehler: Original hat kein Beispiel"
-                slide["examples"] = []
-                break
-        with pytest.raises(SlidesImproveValidationError, match="examples"):
-            validate_slides_improve(imp, orig)
+        assert orig[1]["examples"], "Setup-Fehler: Original hat kein Beispiel"
+        imp[1]["examples"] = []
+        validate_slides_improve(imp, orig)
 
     def test_examples_null_raises(self):
         imp = self._improved()
@@ -426,17 +426,11 @@ def test_freetext_improve_rejects_bullets():
         validate_slides_improve(new, old, "freetext")
 
 
-def test_both_stages_accept_middle_excerpt_with_batch_example_quota():
+def test_both_stages_accept_middle_excerpt():
     outline = _outline(30)[10:20]
     content = _valid_content(outline)
-    for slide in content[3:]:
-        slide["examples"] = []
     validate_slides_content(content, outline)
     validate_slides_improve(content, content)
-
-    content[2]["examples"] = []
-    with pytest.raises(SlidesContentValidationError, match="At least 3 of 10"):
-        validate_slides_content(content, outline)
 
 
 @pytest.mark.parametrize("changes", [
@@ -476,6 +470,10 @@ def _layout_slide(layout: str) -> dict:
     }
     if layout in ("definition", "example", "question", "code"):
         slide["body_text"] = "Ein Index ist eine sortierte Hilfsstruktur."
+    if layout == "discussion":
+        slide["body_text"] = "Zeit: 10 Minuten\n\nDiskutieren Sie in Gruppen:\nWann lohnt sich ein Index?"
+    if layout in ("section", "discussion"):
+        slide["bullets"] = []
     if layout == "comparison":
         slide["bullets"] = []
         slide["columns"] = [{"heading": "B-Baum", "points": _POINTS}, {"heading": "Hash", "points": _POINTS}]
@@ -487,7 +485,8 @@ def _layout_outline(layout: str) -> list[dict]:
 
 
 @pytest.mark.parametrize("layout", [
-    "objectives", "bullets", "definition", "comparison", "process", "example", "question", "code",
+    "objectives", "agenda", "section", "bullets", "definition", "comparison", "process", "example", "question", "discussion",
+    "code",
 ])
 def test_every_layout_is_accepted_by_both_stages(layout):
     slide = _layout_slide(layout)
@@ -498,12 +497,24 @@ def test_every_layout_is_accepted_by_both_stages(layout):
 @pytest.mark.parametrize(("layout", "changes", "message"), [
     ("bullets", {"bullets": ["Beschleunigt die Suche"]}, "3–6 bullets"),
     ("bullets", {"bullets": ["wort " * 19, "Kostet mehr Speicher", "Bremst jedes Schreiben"]}, "19 word"),
+    ("bullets", {"bullets": ["- Sucht schnell", "Kostet mehr Speicher", "Bremst jedes Schreiben"]}, "main point"),
+    ("bullets", {"bullets": ["Vorteile", "- ", "Bremst jedes Schreiben"]}, "sub-point is empty"),
+    ("bullets", {"bullets": ["Vorteile", *["- Sucht schnell"] * 9]}, "9 sub-points"),
+    ("bullets", {"bullets": ["Vorteile", "- " + "wort " * 19, "Bremst jedes Schreiben"]}, "19 word"),
+    ("bullets", {"bullets": ["Vorteile", "- Sucht schnell", "Nachteile"]}, "1 word"),
+    ("bullets", {"bullets": ["Bremst jedes Schreiben"] * 7}, "got 7"),
+    ("section", {"bullets": ["Kostet mehr Speicher"]}, "0–0 bullets"),
+    ("agenda", {"bullets": ["Grundlagen"]}, "2–8 bullets"),
     ("bullets", {"notes": None}, "notes"),
     ("bullets", {"notes": "Zu kurz"}, "got 2"),
     ("bullets", {"notes": "Wort " * 251}, "got 251"),
     ("definition", {"body_text": None}, "body_text"),
     ("definition", {"body_text": "Wort " * 61}, "max. 60"),
     ("question", {"body_text": "TODO"}, "placeholder"),
+    ("example", {"body_text": "Wort " * 71}, "max. 70"),
+    ("example", {"bullets": [], "body_text": "Wie findet Mara die Bestellung?"}, "at least 20 words"),
+    ("discussion", {"body_text": None}, "body_text"),
+    ("discussion", {"bullets": ["Ja", "Nein"]}, "0–0 bullets"),
     ("code", {"body_text": "```sql\nSELECT 1\n```"}, "without ```"),
     ("code", {"body_text": "SELECT 1\n" * 16}, "at most 15 lines"),
     ("code", {"body_text": "x" * 81}, "80 characters"),
@@ -523,6 +534,21 @@ def test_both_stages_reject_content_that_does_not_fit_the_layout(layout, changes
         validate_slides_improve([slide], [{**original, "layout": layout, "bullets": bullets}])
 
 
+def test_sub_points_fill_a_slide_without_counting_as_main_points():
+    bullets = ["Vorteile", "- Sucht schnell", "- Sortiert", "Nachteile", "- Kostet Speicher", "Bremst jedes Schreiben"]
+    slide = {**_layout_slide("bullets"), "bullets": bullets}
+    validate_slides_content([slide], _layout_outline("bullets"))
+    validate_slides_improve([slide], [{**slide, "layout": "bullets"}])
+
+    two_points = {**slide, "bullets": ["Vorteile", "- Sucht schnell", "- Sortiert"]}
+    validate_slides_content([two_points], _layout_outline("bullets"))
+
+
+def test_agenda_allows_single_word_chapters():
+    slide = {**_layout_slide("agenda"), "bullets": ["Grundlagen", "Indexarten"], "examples": []}
+    validate_slides_content([slide], _layout_outline("agenda"))
+
+
 def test_question_allows_single_word_answers_and_open_questions():
     slide = _layout_slide("question")
     outline = _layout_outline("question")
@@ -532,6 +558,7 @@ def test_question_allows_single_word_answers_and_open_questions():
 
 def test_opening_problem_needs_no_bullets():
     slide = {**_layout_slide("example"), "bullets": [], "examples": []}
+    slide["body_text"] = "Wort " * 20 + "\nWie findet Mara die Bestellung schneller?"
     validate_slides_content([slide], _layout_outline("example"))
     validate_slides_improve([slide], [{**slide, "layout": "example"}])
 
@@ -540,11 +567,6 @@ def test_long_formula_does_not_exceed_the_word_limit():
     formula = r"$P(K \mid T) = \frac{0{,}01 \cdot 0{,}99}{0{,}01 \cdot 0{,}99 + 0{,}99 \cdot 0{,}02 + 0 + 0 + 0 + 0} \approx 0{,}333$"
     slide = {**_layout_slide("process"), "bullets": [formula] * 3}
     validate_slides_content([slide], _layout_outline("process"))
-
-
-def test_worked_example_counts_as_example():
-    slide = {**_layout_slide("example"), "examples": []}
-    validate_slides_content([slide], _layout_outline("example"))
 
 
 def test_improve_keeps_the_number_of_columns():

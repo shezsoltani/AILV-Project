@@ -57,10 +57,60 @@ async def test_outline_treats_null_as_text_like_a_missing_layout():
     assert [slide["layout"] for slide in result] == [None, None]
 
 
-def test_code_slides_drop_examples():
-    slides = [{"position": 2, "layout": "code", "body_text": "print(1)", "bullets": ["Gibt 1 aus"], "examples": ["Ausgabe"]}]
-    slides_content_service.apply_layouts(slides, [{"position": 2, "layout": "code"}])
+@pytest.mark.parametrize(("custom_prompt", "slide_count", "expected"), [(None, 6, 1), (None, 14, 2), ("Eigener Prompt", 14, 14)])
+async def test_outline_limits_examples_unless_the_prompt_is_custom(custom_prompt, slide_count, expected):
+    outline = [
+        {"position": i + 1, "slide_type": "content", "layout": None, "title": f"Thema {i + 1}", "example": "Ein Beispiel"}
+        for i in range(slide_count)
+    ]
+    outline[0]["slide_type"] = "title"
+    outline[-1]["slide_type"] = "closing"
+    result = await slides_outline_service.generate_valid_slides_outline(
+        db=None, request_id=uuid4(), language="de", base_context={}, expected_count=slide_count,
+        custom_prompt=custom_prompt, stage_runner=FakeStageRunner([json.dumps(outline)]),
+    )
+    assert sum(slide["example"] is not None for slide in result) == expected
+
+
+@pytest.mark.parametrize("layout", ["objectives", "agenda", "section", "example", "question", "discussion", "code"])
+def test_slides_without_room_for_examples_drop_them(layout):
+    slides = [{"position": 2, "title": "Indizes", "layout": layout, "body_text": "print(1)", "bullets": ["Gibt 1 aus"], "examples": ["Ausgabe"]}]
+    slides_content_service.apply_layouts(slides, [{"position": 2, "layout": layout}], "de")
     assert slides[0]["examples"] == []
+
+
+@pytest.mark.parametrize(("language", "layout", "title", "expected"), [
+    ("de", "example", "Annas Webshop", "Fallbeispiel: Annas Webshop"),
+    ("de", "example", "Fallbeispiel: Annas Webshop", "Fallbeispiel: Annas Webshop"),
+    ("de", "discussion", "Grenzen von Indizes", "Teamdiskussion: Grenzen von Indizes"),
+    ("en", "example", "Evaluating Predictions", "Case Study: Evaluating Predictions"),
+    ("en", "discussion", "Team Discussion", "Team Discussion"),
+    ("de", "bullets", "Indizes", "Indizes"),
+])
+def test_case_studies_and_discussions_are_labelled_in_the_title(language, layout, title, expected):
+    slides = [{"position": 2, "title": title, "body_text": "Text"}]
+    slides_content_service.apply_layouts(slides, [{"layout": layout}], language)
+    assert slides[0]["title"] == expected
+
+
+@pytest.mark.parametrize(("source", "expected"), [
+    ({"example": None}, []),
+    ({"example": "null"}, []),
+    ({"example": "Ein Telefonbuch"}, ["Wie ein Telefonbuch."]),
+    ({"examples": []}, []),
+    ({"examples": ["Telefonbuch"]}, ["Wie ein Telefonbuch."]),
+    ({}, ["Wie ein Telefonbuch."]),
+])
+def test_examples_only_appear_where_the_previous_stage_planned_them(source, expected):
+    slides = [{"position": 2, "title": "Indizes", "examples": ["Wie ein Telefonbuch."]}]
+    slides_content_service.apply_layouts(slides, [{"layout": "bullets", **source}], "de")
+    assert slides[0]["examples"] == expected
+
+
+def test_sentences_of_an_example_become_one_example():
+    slides = [{"position": 2, "bullets": [], "examples": ["Anna löscht den Container.", "Die Daten sind weg."]}]
+    slides_content_service.apply_layouts(slides, [{"position": 2, "layout": "bullets"}], "de")
+    assert slides[0]["examples"] == ["Anna löscht den Container. Die Daten sind weg."]
 
 
 @pytest.fixture(params=["SLIDES_OUTLINE", "SLIDES_CONTENT", "SLIDES_IMPROVE"])
@@ -304,6 +354,16 @@ async def test_layout_comes_from_outline_and_hidden_fields_are_dropped():
     )
 
     assert content == improved == [expected]
+
+
+async def test_dash_before_every_bullet_is_a_list_marker_and_needs_no_retry():
+    outline = [{"position": 2, "slide_type": "content", "layout": "bullets", "title": "Indizes"}]
+    bullets = ["- Beschleunigt die Suche", "- Kostet zusätzlichen Speicher", "- Bremst jeden Schreibzugriff"]
+    runner = FakeStageRunner([json.dumps([{**outline[0], "bullets": bullets, "examples": [], "notes": "Wort " * 60}])])
+    result = await slides_content_service.generate_valid_slides_content(
+        db=None, request_id=uuid4(), language="de", outline=outline, base_context={}, stage_runner=runner,
+    )
+    assert result[0]["bullets"] == ["Beschleunigt die Suche", "Kostet zusätzlichen Speicher", "Bremst jeden Schreibzugriff"]
 
 
 async def test_comparison_without_bullets_field_needs_no_retry():

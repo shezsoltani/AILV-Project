@@ -87,8 +87,3 @@ def validate_slides_improve(
                     f"Item {i}: 'body_text' was extended too much "
                     f"({old_words} -> {new_words} words). Keep the length roughly the same."
                 )
-
-        if old_item.get("examples") and not new_item.get("examples"):
-            raise SlidesImproveValidationError(
-                f"Item {i} removed all examples. The improve stage must preserve existing examples."
-            )

@@ -5,13 +5,29 @@ from sqlalchemy.orm import Session
 
 from ..json_utils import parse_json_with_formulas
 from ...core.exceptions import LLMJSONError, SlidesContentValidationError
+from ..slide_text import split_sub_point
 from ..validators.slides_content_validator import LAYOUT_RULES, validate_slides_content
 from .stage_runner import StageRunner, run_stage
 from ..llm_provider import LLMProvider
 from ...models.slides_models import DEFAULT_CONTENT_MODE
 
 
-def apply_layouts(slides: list[dict], source: list[dict]) -> None:
+# Bei Fragen und Diskussionen würde ein Beispiel die Lösung verraten, die übrigen haben keinen Platz dafür oder sind selbst eines.
+LAYOUTS_WITHOUT_EXAMPLES = ("objectives", "agenda", "section", "example", "question", "discussion", "code")
+
+TITLE_LABELS = {
+    "de": {"example": "Fallbeispiel", "discussion": "Teamdiskussion"},
+    "en": {"example": "Case Study", "discussion": "Team Discussion"},
+}
+
+
+def _has_planned_example(source_slide: dict) -> bool:
+    # Gliederungen nennen "example", fertige Folien "examples". Eigene Prompts dürfen beides weglassen.
+    planned = source_slide.get("example", source_slide.get("examples", True))
+    return bool(planned) and planned != "null"
+
+
+def apply_layouts(slides: list[dict], source: list[dict], language: str) -> None:
     """Das Layout steht seit der Gliederung fest; Felder, die es nicht anzeigt, fallen weg."""
     for slide, source_slide in zip(slides, source):
         slide.setdefault("bullets", [])
@@ -19,13 +35,30 @@ def apply_layouts(slides: list[dict], source: list[dict]) -> None:
         layout = source_slide.get("layout")
         if layout is not None:
             slide["layout"] = layout
+        label = TITLE_LABELS[language].get(layout)
+        if label and not slide["title"].startswith(label):
+            slide["title"] = f"{label}: {slide['title']}"
         if layout != "comparison":
             slide.pop("columns", None)
-        if layout == "code":
+        if layout in LAYOUTS_WITHOUT_EXAMPLES or not _has_planned_example(source_slide):
             slide["examples"] = []
+        elif len(slide.get("examples") or []) > 1:
+            # Kleine Modelle verteilen die Sätze eines Beispiels auf mehrere Einträge.
+            slide["examples"] = [" ".join(slide["examples"])]
         shows_text = layout is None or LAYOUT_RULES[layout].has_text
         if not shows_text or not slide.get("body_text"):
             slide.pop("body_text", None)
+
+
+def remove_list_markers(slide: dict) -> dict:
+    """Steht "- " vor jedem Punkt, meint die KI eine normale Aufzählung und keine Unterpunkte."""
+    bullets = slide.get("bullets")
+    if not isinstance(bullets, list) or not all(isinstance(bullet, str) for bullet in bullets):
+        return slide
+    points = [split_sub_point(bullet) for bullet in bullets]
+    if not all(is_sub_point for _, is_sub_point in points):
+        return slide
+    return {**slide, "bullets": [text for text, _ in points]}
 
 
 def _align_with_outline(content: object, outline: list[dict]) -> object:
@@ -34,7 +67,7 @@ def _align_with_outline(content: object, outline: list[dict]) -> object:
         return content
     titles = [(item["position"], item["title"]) for item in outline]
     return [
-        {**slide, "title": title}
+        remove_list_markers({**slide, "title": title})
         for slide in content for position, title in titles
         if slide.get("position") == position
     ]
@@ -79,7 +112,7 @@ async def generate_valid_slides_content(
         try:
             content = _align_with_outline(parse_json_with_formulas(llm_response), outline)
             validate_slides_content(content, outline, content_mode)
-            apply_layouts(content, outline)
+            apply_layouts(content, outline, language)
             return content
 
         except (LLMJSONError, SlidesContentValidationError) as e:

@@ -190,6 +190,7 @@ export const SlidesDeckDetailPage: React.FC = () => {
 
         <SlidesPreview
           slides={editedSlides}
+          deckTitle={deck.name}
           isEditing={isEditing}
           onSlideChange={handleSlideChange}
           onRegenerate={isEditing ? setRegenerateIndex : undefined}
