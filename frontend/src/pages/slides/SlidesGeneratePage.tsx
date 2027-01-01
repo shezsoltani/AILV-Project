@@ -222,6 +222,7 @@ export const SlidesGeneratePage: React.FC = () => {
           <>
             <SlidesPreview
               slides={generationResponse.slides}
+              deckTitle={form.formValues.topic}
               isEditing={isEditing}
               onSlideChange={handleSlideChange}
             />

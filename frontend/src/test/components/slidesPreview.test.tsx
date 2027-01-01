@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { SlidesPreview } from '../../components/slides';
 import type { SlideDraft } from '../../types/slides';
 
@@ -16,13 +16,13 @@ const currentSlide = () => within(screen.getByRole('group'));
 
 describe('SlidesPreview Component', () => {
   it('startet auf Folie 1', () => {
-    render(<SlidesPreview slides={mockSlides} />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} />);
 
     expect(screen.getByText(/Folie 1 von 12/i)).toBeInTheDocument();
   });
 
   it('navigiert mit Weiter zur nächsten Folie', () => {
-    render(<SlidesPreview slides={mockSlides} />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} />);
 
     const nextButton = screen.getByRole('button', { name: /Weiter/i });
 
@@ -32,7 +32,7 @@ describe('SlidesPreview Component', () => {
   });
 
   it('navigiert mit Zurück zur vorherigen Folie', () => {
-    render(<SlidesPreview slides={mockSlides} />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} />);
 
     fireEvent.click(screen.getByRole('button', { name: /Weiter/i }));
     const previousButton = screen.getByRole('button', { name: /Zurück/i });
@@ -42,13 +42,13 @@ describe('SlidesPreview Component', () => {
   });
 
   it('deaktiviert Zurück auf der ersten Folie', () => {
-    render(<SlidesPreview slides={mockSlides} />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} />);
 
     expect(screen.getByRole('button', { name: /Zurück/i })).toBeDisabled();
   });
 
   it('deaktiviert Weiter auf der letzten Folie', () => {
-    render(<SlidesPreview slides={mockSlides} />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} />);
 
     const nextButton = screen.getByRole('button', { name: /Weiter/i });
 
@@ -61,7 +61,7 @@ describe('SlidesPreview Component', () => {
   });
 
   it('navigiert mit Pfeiltasten', () => {
-    render(<SlidesPreview slides={mockSlides} />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} />);
 
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(screen.getByText(/Folie 2 von 12/i)).toBeInTheDocument();
@@ -70,8 +70,18 @@ describe('SlidesPreview Component', () => {
     expect(screen.getByText(/Folie 1 von 12/i)).toBeInTheDocument();
   });
 
+  it('navigiert mit den Tasten eines Presenters', () => {
+    render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} />);
+
+    fireEvent.keyDown(window, { key: 'PageDown' });
+    expect(screen.getByText(/Folie 2 von 12/i)).toBeInTheDocument();
+
+    fireEvent.keyDown(window, { key: 'PageUp' });
+    expect(screen.getByText(/Folie 1 von 12/i)).toBeInTheDocument();
+  });
+
   it('springt über die Folienübersicht zur gewählten Folie', () => {
-    render(<SlidesPreview slides={mockSlides} />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Zu Folie 5 springen' }));
 
@@ -81,7 +91,7 @@ describe('SlidesPreview Component', () => {
   });
 
   it('zeigt Titel und Bullets getrennt an', () => {
-    render(<SlidesPreview slides={mockSlides} />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} />);
   
     expect(screen.getByRole('heading', { name: 'Titel Folie 1' })).toHaveClass('slides-preview__title');
     expect(screen.getByRole('list')).toHaveClass('slides-preview__bullets');
@@ -89,12 +99,60 @@ describe('SlidesPreview Component', () => {
   });
 
   it('zeigt bei Bullet-Folien weder Absatz noch Freitextfeld', () => {
-    render(<SlidesPreview slides={mockSlides} isEditing />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} isEditing />);
 
     expect(document.querySelector('.slides-preview__body-text')).toBeNull();
     expect(screen.queryByLabelText('Freitext')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Punkt hinzufügen' })).toBeInTheDocument();
   });
+});
+
+describe('SlidesPreview Component – Vollbild', () => {
+  function mockFullscreen(isEnabled: boolean) {
+    let element: Element | null = null;
+    const change = (next: Element | null) => {
+      element = next;
+      fireEvent(document, new Event('fullscreenchange'));
+    };
+    Object.defineProperties(document, {
+      fullscreenEnabled: { configurable: true, value: isEnabled },
+      fullscreenElement: { configurable: true, get: () => element },
+      exitFullscreen: { configurable: true, value: vi.fn(async () => change(null)) },
+    });
+    Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', {
+      configurable: true,
+      value: vi.fn(async function open(this: HTMLElement) { change(this); }),
+    });
+  }
+
+  afterEach(() => {
+    for (const name of ['fullscreenEnabled', 'fullscreenElement', 'exitFullscreen']) {
+      Reflect.deleteProperty(document, name);
+    }
+    Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen');
+  });
+
+  it('zeigt die Folie ohne Übersicht und Notizen im Vollbild und beendet es wieder', async () => {
+    mockFullscreen(true);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Vollbild' }));
+    const exitButton = await screen.findByRole('button', { name: 'Vollbild beenden' });
+    expect(document.fullscreenElement).toContainElement(screen.getByRole('group'));
+    expect(document.fullscreenElement).not.toContainElement(screen.getByRole('navigation', { name: 'Folienübersicht' }));
+
+    fireEvent.click(exitButton);
+    expect(await screen.findByRole('button', { name: 'Vollbild' })).toBeInTheDocument();
+  });
+
+  it.each([[false, false], [true, true]])(
+    'bietet kein Vollbild an, wenn der Browser es nicht kann oder bearbeitet wird',
+    (isEnabled, isEditing) => {
+      mockFullscreen(isEnabled);
+      render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} isEditing={isEditing} />);
+      expect(screen.queryByRole('button', { name: 'Vollbild' })).not.toBeInTheDocument();
+    }
+  );
 });
 
 describe('SlidesPreview Component – Freitext', () => {
@@ -110,7 +168,7 @@ describe('SlidesPreview Component – Freitext', () => {
   ];
 
   it('zeigt body_text als Absatz statt der Bullet-Liste', () => {
-    render(<SlidesPreview slides={freetextSlides} />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={freetextSlides} />);
 
     const paragraph = document.querySelector('.slides-preview__body-text');
     expect(paragraph?.tagName).toBe('P');
@@ -120,7 +178,7 @@ describe('SlidesPreview Component – Freitext', () => {
   });
 
   it('zeigt im Bearbeitungsmodus ein Textfeld ohne „Punkt hinzufügen“', () => {
-    render(<SlidesPreview slides={freetextSlides} isEditing />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={freetextSlides} isEditing />);
 
     expect(screen.getByLabelText('Freitext')).toHaveValue('Erster Absatz.\nZweiter Absatz.');
     expect(screen.queryByRole('button', { name: /Punkt hinzufügen/ })).not.toBeInTheDocument();
@@ -128,7 +186,7 @@ describe('SlidesPreview Component – Freitext', () => {
 
   it('ruft onSlideChange mit neuem body_text auf', () => {
     const onSlideChange = vi.fn();
-    render(<SlidesPreview slides={freetextSlides} isEditing onSlideChange={onSlideChange} />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={freetextSlides} isEditing onSlideChange={onSlideChange} />);
 
     fireEvent.change(screen.getByLabelText('Freitext'), { target: { value: 'Neuer Text' } });
 
@@ -153,12 +211,12 @@ describe('SlidesPreview Component – Folienarten', () => {
 
   function renderEditor(edited: SlideDraft) {
     const onSlideChange = vi.fn();
-    render(<SlidesPreview slides={[edited]} isEditing onSlideChange={onSlideChange} />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={[edited]} isEditing onSlideChange={onSlideChange} />);
     return () => onSlideChange.mock.lastCall?.[1] as SlideDraft;
   }
 
   it('zeigt Definition und Merkmale zusammen', () => {
-    render(<SlidesPreview slides={[slide({
+    render(<SlidesPreview deckTitle="Datenbanken" slides={[slide({
       layout: 'definition', body_text: 'Ein Index ist eine Hilfsstruktur.', bullets: ['Beschleunigt Suchen'],
     })]} />);
 
@@ -167,17 +225,76 @@ describe('SlidesPreview Component – Folienarten', () => {
   });
 
   it.each([
-    ['process' as const, ['1', '2']],
+    ['process' as const, ['1.', '2.']],
     ['question' as const, ['A', 'B']],
-  ])('nummeriert die Punkte bei %s', (layout, markers) => {
-    render(<SlidesPreview slides={[slide({ layout, bullets: ['Erstens', 'Zweitens'] })]} />);
+    ['agenda' as const, ['1', '2']],
+    ['objectives' as const, ['✓', '✓']],
+  ])('kennzeichnet die Punkte bei %s', (layout, markers) => {
+    render(<SlidesPreview deckTitle="Datenbanken" slides={[slide({ layout, bullets: ['Erstens', 'Zweitens'] })]} />);
 
     const items = currentSlide().getAllByRole('listitem');
     expect(items.map((item) => item.firstElementChild?.textContent)).toEqual(markers);
   });
 
+  it('zeigt eine Teamdiskussion mittig und ohne Punkte', () => {
+    const lastSlide = renderEditor(slide({
+      layout: 'discussion', body_text: 'Zeit: 10 Minuten', bullets: [],
+    }));
+
+    expect(currentSlide().getByLabelText('Text').closest('.slides-preview__frame--discussion')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'Punkt hinzufügen' })).not.toBeInTheDocument();
+    fireEvent.change(currentSlide().getByLabelText('Text'), { target: { value: 'Zeit: 15 Minuten' } });
+    expect(lastSlide().body_text).toBe('Zeit: 15 Minuten');
+  });
+
+  it('rückt Unterpunkte ein und zählt sie bei Schritten nicht mit', () => {
+    render(<SlidesPreview deckTitle="Datenbanken" slides={[slide({
+      layout: 'process', bullets: ['Wurzel lesen', '- Liegt meist im Speicher', 'Blatt suchen'],
+    })]} />);
+
+    const items = currentSlide().getAllByRole('listitem');
+    expect(items.map((item) => item.textContent)).toEqual(['1.Wurzel lesen', '•Liegt meist im Speicher', '2.Blatt suchen']);
+    expect(items[1]).toHaveClass('slides-preview__bullet--sub');
+  });
+
+  it('rückt Punkte beim Bearbeiten ein und aus', () => {
+    const lastSlide = renderEditor(slide({ layout: 'bullets', bullets: ['Vorteile', 'Schnell', '- Sortiert'] }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zum Unterpunkt machen' }));
+    expect(lastSlide().bullets).toEqual(['Vorteile', '- Schnell', '- Sortiert']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zum Hauptpunkt machen' }));
+    expect(lastSlide().bullets).toEqual(['Vorteile', 'Schnell', 'Sortiert']);
+  });
+
+  it('behält die Einrückung, wenn der Text eines Unterpunkts geändert wird', () => {
+    const lastSlide = renderEditor(slide({ layout: 'bullets', bullets: ['Vorteile', '- Schnell'] }));
+
+    expect(screen.getByLabelText('Punkt 2')).toHaveValue('Schnell');
+    fireEvent.change(screen.getByLabelText('Punkt 2'), { target: { value: 'Sehr schnell' } });
+    expect(lastSlide().bullets).toEqual(['Vorteile', '- Sehr schnell']);
+  });
+
+  it('zeigt auf Kapitelfolien nur Titel und Seitenzahl', () => {
+    render(<SlidesPreview deckTitle="Datenbanken" slides={[slide({ layout: 'section' })]} isEditing />);
+
+    expect(screen.getByLabelText('Folientitel')).toHaveValue('Indizes');
+    expect(screen.queryByRole('button', { name: 'Punkt hinzufügen' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Datenbanken')).not.toBeInTheDocument();
+  });
+
+  it('nennt die Präsentation in der Fußzeile, aber nicht auf der Titelfolie', () => {
+    render(<SlidesPreview deckTitle="Datenbanken" slides={[
+      slide({ slide_type: 'title', title: 'Start' }), slide({ position: 2 }),
+    ]} />);
+    expect(screen.queryByText('Datenbanken')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Weiter/ }));
+    expect(currentSlide().getByText('Datenbanken')).toBeInTheDocument();
+  });
+
   it('zeigt einen Vergleich als Tabelle mit gleich vielen Zeilen', () => {
-    render(<SlidesPreview slides={[comparison]} />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={[comparison]} />);
 
     const rows = within(currentSlide().getByRole('table')).getAllByRole('row');
     expect(rows.map((row) => Array.from(row.children, (cell) => cell.textContent))).toEqual([
@@ -208,7 +325,7 @@ describe('SlidesPreview Component – Folienarten', () => {
   });
 
   it('zeigt die Notizen der aktuellen Folie neben der Folie', () => {
-    render(<SlidesPreview slides={[slide({ notes: 'An der Tafel erklären.' }), slide({ position: 2 })]} />);
+    render(<SlidesPreview deckTitle="Datenbanken" slides={[slide({ notes: 'An der Tafel erklären.' }), slide({ position: 2 })]} />);
 
     const notes = within(screen.getByRole('complementary', { name: 'Sprechernotizen' }));
     expect(notes.getByText('An der Tafel erklären.')).toBeInTheDocument();
@@ -219,11 +336,11 @@ describe('SlidesPreview Component – Folienarten', () => {
   });
 
   it('blendet das Notizfeld bei Decks ohne Notizen erst beim Bearbeiten ein', () => {
-    const { rerender } = render(<SlidesPreview slides={mockSlides} />);
+    const { rerender } = render(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} />);
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
 
     const onSlideChange = vi.fn();
-    rerender(<SlidesPreview slides={mockSlides} isEditing onSlideChange={onSlideChange} />);
+    rerender(<SlidesPreview deckTitle="Datenbanken" slides={mockSlides} isEditing onSlideChange={onSlideChange} />);
     fireEvent.change(screen.getByLabelText('Notizen zu dieser Folie'), { target: { value: 'Neu' } });
     expect(onSlideChange).toHaveBeenCalledWith(0, { ...mockSlides[0], notes: 'Neu' });
   });

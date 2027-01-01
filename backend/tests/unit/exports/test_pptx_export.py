@@ -12,7 +12,9 @@ from pathlib import Path
 
 import pytest
 from pptx import Presentation
-from pptx.enum.text import MSO_AUTO_SIZE
+from pptx.enum.dml import MSO_FILL
+from pptx.enum.text import MSO_AUTO_SIZE, PP_ALIGN
+from pptx.util import Inches
 
 from app.models.slides_models import FREETEXT_MAX_WORDS
 
@@ -221,7 +223,7 @@ class TestFreetextExport:
         prs = _open_pptx(build_slides_pptx([_content_slide(body_text=body)], TOPIC))
         slide = prs.slides[0]
         box = next(shape for shape in slide.shapes if shape.has_text_frame and body in shape.text)
-        footer = next(shape for shape in slide.shapes if shape.has_text_frame and shape.text == "AI-LV Assistant")
+        footer = next(shape for shape in slide.shapes if shape.has_text_frame and shape.text == TOPIC)
 
         assert box.text.startswith(body + "\nBsp.: ")
         assert box.text_frame.word_wrap is True
@@ -266,18 +268,56 @@ class TestTeachingSlides:
             ["B-Baum", "Hash"], ["Sortiert", "Unsortiert"], ["Bereiche möglich", ""],
         ]
 
-    def test_process_steps_are_numbered_in_order(self):
+    def test_process_steps_are_a_numbered_list_in_order(self):
         steps = ["Wurzel lesen", "Blatt suchen", "Datenseite laden"]
-        texts = _slide_texts(self._slide(layout="process", bullets=steps))
-        assert [text for text in texts if text in steps] == steps
-        assert [text for text in texts if text.isdigit()] == ["1", "2", "3"]
+        body = self._slide(layout="process", bullets=steps).placeholders[1]
+        assert body.text.split("\n") == steps
+        assert body._element.xml.count('type="arabicPeriod"') == 3
 
     def test_question_shows_text_and_lettered_answers(self):
         slide = self._slide(layout="question", body_text="Welcher Index passt?", bullets=["B-Baum", "Hash"])
-        assert "Welcher Index passt?" in _slide_texts(slide)
-        body = slide.placeholders[1]
-        assert body.text == "B-Baum\nHash"
-        assert body._element.xml.count('type="alphaUcPeriod"') == 2
+        question = next(shape for shape in slide.shapes if shape.has_text_frame and shape.text == "Welcher Index passt?")
+        answers = next(shape for shape in slide.shapes if shape.has_table)
+        assert [[cell.text for cell in row.cells] for row in answers.table.rows] == [["A", "B-Baum"], ["B", "Hash"]]
+        assert question.top + question.height <= answers.top
+
+    @pytest.mark.parametrize(("layout", "markers"), [("objectives", ["✓"] * 8), ("agenda", list("12345678"))])
+    def test_objectives_and_agenda_are_rows_that_fit_on_the_slide(self, layout, markers):
+        texts = ["Den Aufbau eines Index erklären"] * 8
+        slide = self._slide(layout=layout, bullets=texts)
+        rows = next(shape for shape in slide.shapes if shape.has_table)
+        assert [[cell.text for cell in row.cells] for row in rows.table.rows] == [list(row) for row in zip(markers, texts)]
+        assert rows.top + sum(row.height for row in rows.table.rows) <= Inches(6.8)
+        assert {cell.fill.type for row in rows.table.rows for cell in row.cells} == {MSO_FILL.BACKGROUND}
+
+    @pytest.mark.parametrize("layout", ["definition", "example"])
+    def test_definition_and_case_stand_in_a_coloured_box_above_the_points(self, layout):
+        slide = self._slide(layout=layout, body_text="Mara sucht.\n\nWie geht es schneller?", bullets=["Nutzt einen Index"])
+        box = next(shape for shape in slide.shapes if shape.has_text_frame and shape.text.startswith("Mara"))
+        assert box.text == "Mara sucht.\nWie geht es schneller?"
+        assert box.fill.type is not None
+        assert slide.placeholders[1].text == "Nutzt einen Index"
+        assert box.top + box.height <= slide.placeholders[1].top
+
+    @pytest.mark.parametrize("fields", [
+        {"layout": "definition", "body_text": "Ein Index ist eine sortierte Zusatzstruktur. " * 9},
+        {"layout": "code", "body_text": "\n".join(["print(1)"] * 15)},
+    ])
+    def test_text_above_the_points_shrinks_when_there_are_many(self, fields):
+        few = self._slide(**fields, bullets=["Nutzt einen Index"])
+        many = self._slide(**fields, bullets=["Nutzt einen Index", "- Kostet zusätzlichen Speicher"] * 4)
+        assert many.placeholders[1].top < few.placeholders[1].top
+        assert many.placeholders[1].height > few.placeholders[1].height
+
+    def test_discussion_is_centered_and_separates_its_parts(self):
+        text = "Zeit: 10 Minuten\n\nDiskutieren Sie in Gruppen:\nWann lohnt sich ein Index?\n\nStellen Sie Ihre Ergebnisse vor."
+        slide = self._slide(layout="discussion", body_text=text, bullets=[])
+        title, body = slide.placeholders[0], slide.placeholders[1]
+        paragraphs = body.text_frame.paragraphs
+        assert [p.text for p in paragraphs] == [line for line in text.split("\n") if line]
+        assert {p.alignment for p in [*title.text_frame.paragraphs, *paragraphs]} == {PP_ALIGN.CENTER}
+        assert paragraphs[0].space_after > paragraphs[1].space_after
+        assert title.top + title.height <= body.top
 
     def test_code_keeps_lines_and_indentation_in_a_fixed_width_font(self):
         code = "def quadrat(x):\n\treturn x * x\n\nprint(quadrat(3))"
@@ -295,9 +335,47 @@ class TestTeachingSlides:
         assert body._element.xml.count("<m:f>") == 1
         assert body.text_frame.paragraphs[1].text == r"Fehler $\frac{1}$ hier"
 
-    def test_open_question_leaves_no_empty_placeholder(self):
-        slide = self._slide(layout="question", body_text="Was spricht gegen viele Indizes?", bullets=[])
-        assert [p.placeholder_format.idx for p in slide.placeholders] == [0]
+    @pytest.mark.parametrize("fields", [
+        {"layout": "question", "body_text": "Was spricht gegen viele Indizes?"},
+        {"layout": "section"},
+        {"layout": "discussion"},
+        {"layout": "comparison", "columns": [{"heading": "A", "points": ["x"]}, {"heading": "B", "points": ["y"]}]},
+        {"slide_type": "title"},
+        {"slide_type": "closing"},
+    ])
+    def test_no_empty_placeholder_remains(self, fields):
+        slide = self._slide(bullets=[], **fields)
+        assert all(placeholder.text for placeholder in slide.placeholders)
+
+    def test_sub_points_are_indented_bullets_without_their_prefix(self):
+        body = self._slide(layout="bullets", bullets=["Vorteile", "- Sucht schnell", "Kostet Speicher"]).placeholders[1]
+        paragraphs = body.text_frame.paragraphs
+        assert [(p.text, p.level) for p in paragraphs] == [("Vorteile", 0), ("Sucht schnell", 1), ("Kostet Speicher", 0)]
+        assert paragraphs[1].runs[0].font.size < paragraphs[0].runs[0].font.size
+        assert int(paragraphs[1]._p.pPr.get("marL")) > int(paragraphs[0]._p.pPr.get("marL"))
+
+    def test_full_slide_with_sub_points_uses_a_smaller_font(self):
+        long_point = "Dichter Verkehr erhöht Lärm und Emissionen in den Städten und schadet der Gesundheit vieler Menschen dort sehr"
+        bullets = [point for _ in range(6) for point in (long_point, f"- {long_point}")]
+        size = self._slide(layout="bullets", bullets=bullets).placeholders[1].text_frame.paragraphs[0].runs[0].font.size.pt
+        assert 12 <= size < 20
+
+    def test_content_slides_carry_logo_and_deck_title(self):
+        prs = _open_pptx(build_slides_pptx([
+            _title_slide(), _content_slide(2), _content_slide(3, layout="section", bullets=[]), _closing_slide(position=4),
+        ], TOPIC))
+        assert [TOPIC in _slide_texts(slide) for slide in prs.slides] == [False, True, False, True]
+        assert [sum(hasattr(shape, "image") for shape in slide.shapes) for slide in prs.slides] == [1, 1, 1, 1]
+
+    def test_long_deck_title_is_shortened_in_the_footer(self):
+        slide = _open_pptx(build_slides_pptx([_content_slide()], "Datenbanken " * 16)).slides[0]
+        footer = next(text for text in _slide_texts(slide) if text.endswith("…"))
+        assert len(footer) <= 90
+
+    def test_title_text_lies_above_the_photo(self):
+        slide = _open_pptx(build_slides_pptx([_title_slide()], TOPIC)).slides[0]
+        assert hasattr(slide.shapes[0], "image")
+        assert slide.shapes[0].width == pytest.approx(slide.part.package.presentation_part.presentation.slide_width, rel=0.001)
 
     @pytest.mark.parametrize("layout", ["process", "comparison"])
     def test_removing_all_points_still_exports(self, layout):

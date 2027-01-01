@@ -13,7 +13,8 @@ MAX_SLIDE_COUNT = 50
 
 # Darstellung einer Inhaltsfolie. Ohne Layout (Freitext, ältere Decks) stehen dort Stichpunkte oder Fließtext.
 SlideLayout = Literal[
-    "objectives", "bullets", "definition", "comparison", "process", "example", "question", "code",
+    "objectives", "agenda", "section", "bullets", "definition", "comparison", "process", "example", "question",
+    "discussion", "code",
 ]
 
 # Regeln des Freitext-Modus: gemeinsame Quelle fuer Prompts und Validatoren.

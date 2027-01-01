@@ -25,12 +25,15 @@ export interface SlidesGenerateResponse {
 
 export type SlideLayout =
   | 'objectives'
+  | 'agenda'
+  | 'section'
   | 'bullets'
   | 'definition'
   | 'comparison'
   | 'process'
   | 'example'
   | 'question'
+  | 'discussion'
   | 'code';
 
 export interface SlideColumn {

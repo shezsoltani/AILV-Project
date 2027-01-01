@@ -1,11 +1,13 @@
 # app/services/llm_client.py
 
+import asyncio
 import logging
 import math
 import re
 
 from openai import AsyncOpenAI, APIError
 from openai import APITimeoutError, AuthenticationError, BadRequestError, InternalServerError, RateLimitError
+from openai.types.chat import ChatCompletion
 from ..core.exceptions import LLMAPIError
 from ..config import settings
 from .llm_provider import LLMProvider
@@ -16,14 +18,23 @@ logger = logging.getLogger(__name__)
 # Große Batches und die Suche nach doppelten Fragen brauchen für eine Antwort bis zu einer Minute und mehr.
 REQUEST_TIMEOUT_SECONDS = 180.0
 
+# Gleichzeitige Batches erreichen leicht das Limit pro Minute. Warten hilft dort, beim Limit pro Tag nicht.
+MAX_RATE_LIMIT_WAIT_SECONDS = 60
+MAX_RATE_LIMIT_WAITS = 2
 
-def _retry_hint(error: RateLimitError) -> str:
+
+def _get_retry_delay(error: RateLimitError) -> float | None:
     # Gemini nennt die Wartezeit im Fehlerkörper, zum Beispiel 'retryDelay': '25872s'.
     delay = re.search(r"'retryDelay': '(\d+(?:\.\d+)?)s'", str(error))
-    if not delay:
+    return float(delay[1]) if delay else None
+
+
+def _retry_hint(error: RateLimitError) -> str:
+    delay = _get_retry_delay(error)
+    if delay is None:
         return "später"
 
-    hours, minutes = divmod(math.ceil(float(delay[1]) / 60), 60)
+    hours, minutes = divmod(math.ceil(delay / 60), 60)
     return f"in {hours} Std. {minutes} Min." if hours else f"in {minutes} Min."
 
 
@@ -57,6 +68,18 @@ class OpenAILLMProvider:
 
         return self._client
 
+    async def _create_completion(self, client: AsyncOpenAI, **options) -> ChatCompletion:
+        for _ in range(MAX_RATE_LIMIT_WAITS):
+            try:
+                return await client.chat.completions.create(**options)
+            except RateLimitError as e:
+                delay = _get_retry_delay(e)
+                if delay is None or delay > MAX_RATE_LIMIT_WAIT_SECONDS:
+                    raise
+                logger.info("Rate limit of %s reached, waiting %s seconds", self.model, delay)
+                await asyncio.sleep(delay + 1)
+        return await client.chat.completions.create(**options)
+
     async def complete(self, prompt: str) -> str:
         prompt = prompt.strip()
         if not prompt:
@@ -65,7 +88,8 @@ class OpenAILLMProvider:
         client = self._get_client()
 
         try:
-            resp = await client.chat.completions.create(
+            resp = await self._create_completion(
+                client,
                 model=self.model,
                 messages=[
                     {

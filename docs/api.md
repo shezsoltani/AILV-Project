@@ -116,13 +116,16 @@ Indizes beginnen bei 0. `fact_check` enthält die [Belege aus der Unterlage](fea
 
 | `layout` | Besonderheit |
 |---|---|
-| `objectives`, `bullets`, `process` | Punkte oder Schritte in `bullets` |
-| `definition`, `example`, `question` | zusätzlich Text in `body_text` |
+| `objectives`, `agenda`, `bullets`, `process` | Punkte, Kapitel oder Schritte in `bullets` |
+| `section` | Kapitelfolie, nur Titel |
+| `definition`, `example` | zusätzlich Text in `body_text` |
+| `discussion` | Teamdiskussion, Ablauf und Fragen zeilenweise in `body_text` |
+| `question` | Auswahlfrage in `body_text`, Antworten in `bullets`. Nur noch in älteren Decks. |
 | `code` | Quelltext in `body_text`, Erklärung in `bullets` |
 | `comparison` | Spalten in `columns` mit `heading` und `points` |
 | `null` | Titel, Abschluss, Fließtext und ältere Decks |
 
-`notes` enthält die Sprechernotizen.
+Ein Eintrag in `bullets`, der mit `"- "` beginnt, ist ein Unterpunkt des vorherigen. `notes` enthält die Sprechernotizen.
 
 ## Fragenarchiv
 

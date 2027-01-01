@@ -1,6 +1,7 @@
 import asyncio
 import logging
-from collections.abc import Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine
+from typing import TypeVar
 from uuid import UUID
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -13,8 +14,8 @@ from ..persistence.archive_repo import get_questions_by_request_id
 from ..persistence.generated_questions_repo import store_generated_questions, update_generated_questions
 from ..persistence.generation_repo import create_generation_request_db
 from ..models.archive_models import RegenerateQuestionsRequest
-from ..models.generate_models import GenerateRequest
-from ..models.slides_models import SlidesGenerateRequest
+from ..models.generate_models import GenerateRequest, GenerateResponse
+from ..models.slides_models import SlidesGenerateRequest, SlidesGenerateResponse
 from .generation.duplicate_service import STAGE_LABEL as DUPLICATE_STAGE_LABEL, generate_duplicate_replacements
 from .generation.orchestrator import generate_questions
 from .generation.revision_service import REVISE_STAGE, STAGE_LABEL as REVISE_STAGE_LABEL, revise_questions
@@ -24,6 +25,8 @@ from .generation.slides_orchestrator import generate_slides, generate_slides_out
 logger = logging.getLogger(__name__)
 
 BATCH_RETRY_MAX = 3
+
+T = TypeVar("T")
 
 
 class JobCancelledError(Exception):
@@ -71,6 +74,11 @@ def _apply_replacement(question: dict, replacement: dict | None) -> dict:
     return {**question, **content, "question": replacement["stem"]}
 
 
+def _get_concurrency(provider: str, limit: int) -> int:
+    # Lokale Modelle rechnen auf einer GPU. Gleichzeitige Anfragen würden dort nur warten und ins Zeitlimit laufen.
+    return 1 if provider == "ollama" else limit
+
+
 async def _run_all_or_cancel(coroutines: list[Coroutine[None, None, None]]) -> None:
     """Bricht beim ersten Fehler die übrigen ab und wartet auf ihr Ende, bevor der Fehler weitergeht."""
     tasks = [asyncio.create_task(coroutine) for coroutine in coroutines]
@@ -80,6 +88,117 @@ async def _run_all_or_cancel(coroutines: list[Coroutine[None, None, None]]) -> N
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+
+
+class _BatchRun:
+    """Startet die Batches eines Auftrags gleichzeitig, wiederholt gescheiterte und meldet den Fortschritt."""
+
+    def __init__(
+        self,
+        job_id: UUID,
+        db: Session,
+        on_progress: Callable[[int, str], None],
+        write_status: Callable[..., None],
+        *,
+        batch_total: int,
+        part_total: int,
+        concurrency: int,
+        start_batch: int = 1,
+        finished_parts: int = 0,
+        start_progress: int = 0,
+        always_rollback: bool = False,
+    ) -> None:
+        self._job_id = job_id
+        self._db = db
+        self._on_progress = on_progress
+        self._write_status = write_status
+        self._batch_total = batch_total
+        self._part_total = part_total
+        self._start_batch = start_batch
+        # Teile vor den Batches, zum Beispiel die Gliederung
+        self._finished_parts = finished_parts
+        self._start_progress = start_progress
+        self._always_rollback = always_rollback
+        self._slots = asyncio.Semaphore(concurrency)
+        self._progress = {
+            i: 100 if i < start_batch else start_progress for i in range(1, batch_total + 1)
+        }
+        self._retrying: set[int] = set()
+
+    # Die Anzeige kennt nur einen laufenden Teil. Der Fortschritt aller Batches wird deshalb zusammengezählt.
+    def _overall_progress(self) -> tuple[int, int]:
+        done = sum(self._progress.values())
+        current = min(done // 100 + 1, self._batch_total)
+        return self._finished_parts + current, done - (current - 1) * 100
+
+    def _write_overall_status(self, **fields) -> None:
+        current, progress = self._overall_progress()
+        self._write_status(
+            batch_current=current,
+            batch_total=self._part_total,
+            progress=progress,
+            batch_retrying=bool(self._retrying),
+            **fields,
+        )
+
+    async def run(
+        self,
+        generate: Callable[[int, Callable[[int, str], None]], Awaitable[T]],
+        collect: Callable[[T], dict],
+        start_label: str,
+    ) -> None:
+        """generate erzeugt einen Batch, collect übernimmt ihn und liefert den neuen Zwischenstand."""
+        await _run_all_or_cancel([
+            self._run_batch(i, generate, collect, start_label)
+            for i in range(self._start_batch, self._batch_total + 1)
+        ])
+
+    # Alle Batches nutzen dieselbe Session. Das geht, weil sie nur beim Warten wechseln
+    # und bis dahin jede Änderung gespeichert ist.
+    async def _run_batch(self, i: int, generate, collect, start_label: str) -> None:
+        last_stage_label = "Initialisierung"
+
+        def on_batch_progress(progress: int, stage_label: str) -> None:
+            nonlocal last_stage_label
+            last_stage_label = stage_label
+            self._progress[i] = progress
+            self._write_overall_status()
+            # Prüft auch, ob der Nutzer abgebrochen hat.
+            self._on_progress(self._overall_progress()[1], stage_label)
+
+        async with self._slots:
+            self._write_overall_status(stage_label=start_label)
+
+            for attempt in range(1, BATCH_RETRY_MAX + 1):
+                try:
+                    response = await generate(i, on_batch_progress)
+                    break
+                # Abbruch durch den Nutzer sofort nach oben durchreichen, kein Retry.
+                except JobCancelledError:
+                    raise
+                except Exception as e:
+                    if self._always_rollback or isinstance(e, SQLAlchemyError):
+                        self._db.rollback()
+                    logger.warning("Job %s: batch %s, attempt %s failed", self._job_id, i, attempt, exc_info=True)
+
+                    if attempt == BATCH_RETRY_MAX:
+                        raise BatchFailedError(
+                            f"Batch {i} von {self._batch_total} konnte nach {BATCH_RETRY_MAX} Versuchen nicht "
+                            f"abgeschlossen werden (Schritt '{last_stage_label}'): {str(e)}"
+                        ) from e
+
+                    self._progress[i] = self._start_progress
+                    self._retrying.add(i)
+                    self._write_overall_status(
+                        stage_label=(
+                            f"Teil {self._finished_parts + i} von {self._part_total} fehlgeschlagen – "
+                            f"wird erneut generiert (Versuch {attempt} von {BATCH_RETRY_MAX})"
+                        ),
+                    )
+
+            self._progress[i] = 100
+            self._retrying.discard(i)
+            self._write_overall_status(result_data=collect(response))
 
 
 async def run_question_batches(
@@ -123,94 +242,33 @@ async def run_question_batches(
 
     store_options = {"before_store": before_write} if before_write is not None else {}
 
-    # Lokale Modelle rechnen auf einer GPU. Gleichzeitige Anfragen würden dort nur warten und ins Zeitlimit laufen.
-    concurrency = 1 if req.provider == "ollama" else settings.question_batch_concurrency
-    slots = asyncio.Semaphore(concurrency)
-    batch_progress = {i: 100 if i < start_batch else 0 for i in range(1, n + 1)}
-    retrying_batches: set[int] = set()
+    batch_run = _BatchRun(
+        job_id, db, on_progress, write_batch_status,
+        batch_total=n,
+        part_total=part_total,
+        concurrency=_get_concurrency(req.provider, settings.question_batch_concurrency),
+        start_batch=start_batch,
+        always_rollback=before_write is not None,
+    )
 
-    # Die Anzeige kennt nur einen laufenden Teil. Der Fortschritt aller Batches wird deshalb zusammengezählt.
-    def overall_progress() -> tuple[int, int]:
-        done = sum(batch_progress.values())
-        current = min(done // 100 + 1, n)
-        return current, done - (current - 1) * 100
-
-    def write_overall_status(**fields) -> None:
-        current, progress = overall_progress()
-        write_batch_status(
-            batch_current=current,
-            batch_total=part_total,
-            progress=progress,
-            batch_retrying=bool(retrying_batches),
-            **fields,
+    async def generate_batch(i: int, on_batch_progress: Callable[[int, str], None]) -> GenerateResponse:
+        return await generate_questions(
+            req.model_copy(update={"count": batches[i - 1]}),
+            db,
+            user_id=user_id,
+            on_progress=on_batch_progress,
+            existing_request_id=shared_request_id,
+            custom_prompts=batch_custom_prompts,
+            llm_provider=llm_provider,
+            **store_options,
         )
 
-    # Alle Batches nutzen dieselbe Session. Das geht, weil sie nur beim Warten auf die KI wechseln
-    # und bis dahin jede Änderung gespeichert ist.
-    async def run_batch(i: int, batch_size: int) -> None:
-        last_stage_label = "Initialisierung"
+    def collect_questions(response: GenerateResponse) -> dict:
+        # In der Reihenfolge der Fertigstellung, damit sich in der Vorschau nichts verschiebt.
+        accumulated_questions.extend(q.model_dump(mode="json") for q in response.questions)
+        return {"request_id": str(shared_request_id), "questions": accumulated_questions}
 
-        def on_batch_progress(progress: int, stage_label: str) -> None:
-            nonlocal last_stage_label
-            last_stage_label = stage_label
-            batch_progress[i] = progress
-            write_overall_status()
-            # Prüft auch, ob der Nutzer abgebrochen hat.
-            on_progress(overall_progress()[1], stage_label)
-
-        async with slots:
-            write_overall_status(stage_label="Grundstruktur wird erstellt")
-
-            for attempt in range(1, BATCH_RETRY_MAX + 1):
-                try:
-                    response = await generate_questions(
-                        req.model_copy(update={"count": batch_size}),
-                        db,
-                        user_id=user_id,
-                        on_progress=on_batch_progress,
-                        existing_request_id=shared_request_id,
-                        custom_prompts=batch_custom_prompts,
-                        llm_provider=llm_provider,
-                        **store_options,
-                    )
-                    break
-                # Abbruch durch den Nutzer sofort nach oben durchreichen, kein Retry.
-                except JobCancelledError:
-                    raise
-                except Exception as e:
-                    if before_write is not None or isinstance(e, SQLAlchemyError):
-                        db.rollback()
-                    logger.warning("Job %s: batch %s, attempt %s failed", job_id, i, attempt, exc_info=True)
-
-                    if attempt == BATCH_RETRY_MAX:
-                        raise BatchFailedError(
-                            f"Batch {i} von {n} konnte nach {BATCH_RETRY_MAX} Versuchen nicht "
-                            f"abgeschlossen werden (Schritt '{last_stage_label}'): {str(e)}"
-                        ) from e
-
-                    batch_progress[i] = 0
-                    retrying_batches.add(i)
-                    write_overall_status(
-                        stage_label=(
-                            f"Teil {i} von {part_total} fehlgeschlagen – wird erneut generiert "
-                            f"(Versuch {attempt} von {BATCH_RETRY_MAX})"
-                        ),
-                    )
-
-            batch_progress[i] = 100
-            retrying_batches.discard(i)
-            # In der Reihenfolge der Fertigstellung, damit sich in der Vorschau nichts verschiebt.
-            accumulated_questions.extend(q.model_dump(mode="json") for q in response.questions)
-            write_overall_status(
-                result_data={
-                    "request_id": str(shared_request_id),
-                    "questions": accumulated_questions,
-                },
-            )
-
-    await _run_all_or_cancel([
-        run_batch(i, batch_size) for i, batch_size in enumerate(batches, start=1) if i >= start_batch
-    ])
+    await batch_run.run(generate_batch, collect_questions, "Grundstruktur wird erstellt")
 
     if n > 1:
         write_batch_status(
@@ -306,20 +364,12 @@ async def run_slide_batches(
     slide_batch_size = settings.slide_batch_size
     batches = _compute_batches(req.slide_count, slide_batch_size)
     n = len(batches)
-    last_stage_label = "Initialisierung"
     # Einmal pro Auftrag: alle Batches und Wiederholungen nutzen denselben Anbieter.
     llm_provider = create_provider(req)
     custom_prompts = req.custom_prompts or {}
 
-    # Außerhalb der Retry-Schleife definiert, damit last_stage_label korrekt per nonlocal aktualisiert wird.
-    def on_progress_wrapped(progress: int, stage_label: str) -> None:
-        nonlocal last_stage_label
-        last_stage_label = stage_label
-        on_progress(progress, stage_label)
-
     if existing_request_id is None:
-        from ..models.generate_models import GenerateRequest as GR
-        base_req = GR(
+        base_req = GenerateRequest(
             topic=req.topic,
             language=req.language,
             count=1,
@@ -340,8 +390,11 @@ async def run_slide_batches(
     if first_batch > n:
         return accumulated_slides, shared_request_id
 
+    # Bei mehreren Batches ist die Gliederung ein eigener Teil, sonst das erste Drittel des einzigen.
+    finished_parts = 1 if n > 1 else 0
+    part_total = n + finished_parts
     update_job(
-        db, job_id, batch_current=first_batch, batch_total=n, progress=0,
+        db, job_id, batch_current=1, batch_total=part_total, progress=0,
         stage_label="Gliederung wird erstellt",
     )
     outline = await generate_slides_outline(
@@ -349,73 +402,49 @@ async def run_slide_batches(
         custom_prompt=custom_prompts.get("SLIDES_OUTLINE"),
         llm_provider=llm_provider,
     )
-    on_progress_wrapped(33, "Gliederung wird erstellt")
+    on_progress(100 if finished_parts else 33, "Gliederung wird erstellt")
 
-    for i, batch_size in enumerate(batches[first_batch - 1:], start=first_batch):
-        if i > first_batch:
-            update_job(
-                db, job_id, batch_current=i, batch_total=n, progress=0,
-                stage_label="Folieninhalte werden generiert",
-            )
+    written_slides: dict[int, list[dict]] = {}
+    is_written = {i: asyncio.Event() for i in range(first_batch, n + 1)}
+
+    batch_run = _BatchRun(
+        job_id, db, on_progress, lambda **fields: update_job(db, job_id, **fields),
+        batch_total=n,
+        part_total=part_total,
+        concurrency=_get_concurrency(req.provider, settings.slide_batch_concurrency),
+        start_batch=first_batch,
+        finished_parts=finished_parts,
+        start_progress=0 if finished_parts else 33,
+    )
+
+    async def generate_batch(i: int, on_batch_progress: Callable[[int, str], None]) -> SlidesGenerateResponse:
+        # Jeder Batch wartet nur auf frühere. Die starten immer zuerst, deshalb blockieren sie sich nie gegenseitig.
+        async def share_with_later_batches(slides: list[dict]) -> list[dict]:
+            written_slides[i] = slides
+            is_written[i].set()
+            for earlier in range(first_batch, i):
+                await is_written[earlier].wait()
+            return [slide for earlier in range(first_batch, i) for slide in written_slides[earlier]]
 
         offset = (i - 1) * slide_batch_size
-        batch_outline = outline[offset:offset + batch_size]
-        batch_req = req.model_copy(update={"slide_count": batch_size})
+        return await generate_slides(
+            req.model_copy(update={"slide_count": batches[i - 1]}),
+            db,
+            user_id=user_id,
+            on_progress=on_batch_progress,
+            existing_request_id=shared_request_id,
+            custom_prompts=custom_prompts,
+            llm_provider=llm_provider,
+            outline=outline[offset:offset + batches[i - 1]],
+            full_outline=outline,
+            get_earlier_slides=share_with_later_batches,
+        )
 
-        last_error = None
-
-        for attempt in range(1, BATCH_RETRY_MAX + 1):
-            try:
-                response = await generate_slides(
-                    batch_req,
-                    db,
-                    user_id=user_id,
-                    on_progress=on_progress_wrapped,
-                    existing_request_id=shared_request_id,
-                    custom_prompts=custom_prompts,
-                    llm_provider=llm_provider,
-                    outline=batch_outline,
-                    full_outline=outline,
-                )
-
-            # Abbruch durch den Nutzer sofort nach oben durchreichen, kein Retry.
-            except JobCancelledError:
-                raise
-            except Exception as e:
-                if isinstance(e, SQLAlchemyError):
-                    db.rollback()
-                last_error = e
-                logger.warning("Job %s: batch %s, attempt %s failed", job_id, i, attempt, exc_info=True)
-
-                if attempt < BATCH_RETRY_MAX:
-                    update_job(
-                        db, job_id,
-                        batch_retrying=True,
-                        progress=0,
-                        stage_label=(
-                            f"Teil {i} von {n} fehlgeschlagen – wird erneut generiert "
-                            f"(Versuch {attempt} von {BATCH_RETRY_MAX})"
-                        ),
-                    )
-            else:
-                last_error = None
-                break
-
-        if last_error is not None:
-            raise BatchFailedError(
-                f"Batch {i} von {n} konnte nach {BATCH_RETRY_MAX} Versuchen nicht "
-                f"abgeschlossen werden (Schritt '{last_stage_label}'): {str(last_error)}"
-            ) from last_error
-
+    def collect_slides(response: SlidesGenerateResponse) -> dict:
         accumulated_slides.extend(slide.model_dump(mode="json") for slide in response.slides)
         accumulated_slides.sort(key=lambda slide: slide["position"])
-        update_job(
-            db, job_id,
-            batch_retrying=False,
-            result_data={
-                "request_id": str(shared_request_id),
-                "slides": accumulated_slides.copy(),
-            },
-        )
+        return {"request_id": str(shared_request_id), "slides": accumulated_slides.copy()}
+
+    await batch_run.run(generate_batch, collect_slides, "Folieninhalte werden generiert")
 
     return accumulated_slides, shared_request_id

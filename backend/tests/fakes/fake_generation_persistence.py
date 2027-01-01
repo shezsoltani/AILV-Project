@@ -124,12 +124,9 @@ class FakeSlidesGenerationPersistence:
         self,
         *,
         request: Optional[FakeGenerationRequest] = None,
-        latest_prompt: Optional[FakePromptEntry] = None,
     ):
         self.request = request or FakeGenerationRequest(id=uuid4(), request_type="slides")
-        self.latest_prompt = latest_prompt
         self.request_calls: list[RequestCall] = []
-        self.prompt_lookup_calls: list[PromptLookupCall] = []
         self.store_calls: list[StoreSlidesCall] = []
 
     def create_or_load_request(
@@ -137,12 +134,6 @@ class FakeSlidesGenerationPersistence:
     ):
         self.request_calls.append(RequestCall(req, user_id, existing_request_id, slide_count))
         return self.request
-
-    def get_latest_prompt(self, db, *, request_id, stage):
-        self.prompt_lookup_calls.append(PromptLookupCall(request_id, stage))
-        if self.latest_prompt is None:
-            self.latest_prompt = FakePromptEntry(id=uuid4(), request_id=request_id, stage=stage)
-        return self.latest_prompt
 
     def store_slides(self, db, *, request_id, prompt_id, stage, slides):
         self.store_calls.append(StoreSlidesCall(request_id, prompt_id, stage, slides))

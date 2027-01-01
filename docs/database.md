@@ -80,7 +80,7 @@ Zwei Tabellen stehen für sich: `prompt_templates` und `rate_limit_attempts`.
 | `choices` | `["Antwort A", "Antwort B"]` |
 | `correct_index`, `correct_indices` | Zahl (SCQ, TRUE_FALSE) oder Liste (MCQ), beginnend bei 0 |
 | `fact_check` | `{"status": "…", "evidence": ["…"], "note": "…"}`, siehe [Fact-Checking](features/fact-checking.md) |
-| `bullets`, `examples` | `["Punkt 1", "Punkt 2"]` |
+| `bullets`, `examples` | `["Punkt 1", "Punkt 2"]`; auf Folien beginnen Unterpunkte mit `"- "` |
 | `columns` | `[{"heading": "…", "points": ["…"]}]`, nur beim Layout `comparison` |
 
 ## Löschverhalten
@@ -151,6 +151,7 @@ Den Befehl für den Server zeigt [Deployment](deployment.md#aktualisieren).
 | 018 | Folienvorlagen für Code und Formeln |
 | 019 | `uploaded_documents` |
 | 020 | Fragenvorlagen für Formeln |
+| 021 | Folienvorlagen nach dem Muster der FH-Folien |
 
 ### Neue Migration anlegen
 

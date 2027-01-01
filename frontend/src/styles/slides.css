@@ -16,29 +16,56 @@
   flex-direction: column;
   justify-content: center;
   gap: 0.75rem;
-  padding: 1rem 1.25rem 0.75rem;
+  padding: 0.75rem 0.75rem 0.5rem;
   background: var(--color-bg-secondary);
 }
 
+/* Der Dialog füllt das Fenster, damit die Folie so groß wie möglich wird */
 .questions-modal-overlay:has(.slides-preview) {
-  padding: var(--spacing-md);
+  padding: 0;
 }
 
 /* --slide-surround ist die Höhe von allem außer der Folie */
 .questions-modal:has(> .slides-preview) {
-  --slide-surround: 16.25rem;
+  --slide-surround: 11.25rem;
 
-  width: min(110rem, 100%);
+  width: 100%;
+  height: 100%;
   max-height: 100%;
+  border-radius: 0;
+}
+
+.questions-modal > .slides-preview {
+  flex: 1 0 auto;
+}
+
+/* Kopf und Aktionen brauchen neben der Folie wenig Höhe */
+.questions-modal:has(> .slides-preview) > .questions-modal-header {
+  padding-block: 0.25rem;
+}
+
+.questions-modal:has(> .slides-preview) > .questions-modal-actions {
+  padding-block: 0.5rem;
+}
+
+/* Meldungen stehen zwischen den Knöpfen statt in einer eigenen Zeile */
+.questions-modal:has(> .slides-preview) > .questions-modal-actions > :is(.success-banner, .form-helper) {
+  flex: 1 1 20rem;
+  order: 1;
+  padding-block: 0.375rem;
+}
+
+.questions-modal:has(> .slides-preview) > .questions-modal-actions > :is(button, .export-dropdown):not(.questions-modal-actions-start) {
+  order: 2;
 }
 
 /* Im Archiv steht über der Folie noch die LV-Zuordnung */
 .questions-modal:has(> .archive-question-courses) {
-  --slide-surround: 19.25rem;
+  --slide-surround: 15rem;
 }
 
-/* Platz für die Meldung nach dem Speichern und den Hinweis auf offene Änderungen */
-.questions-modal:has(> .slides-preview):has(.success-banner, .questions-modal-actions > .form-helper) {
+/* Im Archiv steht die Meldung nach dem Speichern in einer eigenen Zeile */
+.questions-modal:has(> .slides-preview):has(> .success-banner) {
   --slide-message: 4.25rem;
 }
 
@@ -57,93 +84,121 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* 16:9 und farbig wie die exportierte Folie. Die Breite richtet sich nach der Fensterhöhe, damit sie
-   ohne Scrollen in den Dialog passt; lange Inhalte dürfen sie nach unten verlängern. */
+/* 16:9 und gestaltet wie die exportierte Folie, Maße und Farben wie in pptx_export_service.py. Die Breite
+   richtet sich nach der Fensterhöhe, damit sie ohne Scrollen in den Dialog passt; lange Inhalte dürfen sie
+   nach unten verlängern. */
 .slides-preview__frame {
+  --slide-blue: #00659c;
+  --slide-grey: #71787d;
+  --slide-green: #5c7a00;
+  --slide-line: #9a9fa4;
+
+  position: relative;
   display: flex;
   flex-direction: column;
   width: min(100%, max(20rem, calc((100vh - var(--slide-surround, 20rem) - var(--slide-message, 0rem)) * 16 / 9)));
   aspect-ratio: 16 / 9;
   margin: 0 auto;
-  background: var(--color-bg);
+  background: #fff;
   border: 1px solid var(--color-border);
-  border-left: 0.5rem solid var(--color-primary);
-  border-radius: 0.75rem;
   box-shadow: 0 16px 36px -10px rgba(15, 23, 42, 0.22);
-  color: var(--color-text-primary);
+  color: #000;
   container-type: inline-size;
-}
-
-.slides-preview__frame--title,
-.slides-preview__frame--closing {
-  background: var(--color-bg-card);
+  font-family: Arial, Helvetica, sans-serif;
 }
 
 .slides-preview__frame--title {
-  border-top: 0.5rem solid var(--color-primary);
-  border-left: 1px solid var(--color-border);
-}
-
-.slides-preview__frame--closing {
-  border-left-color: var(--color-success);
+  background: #1c2230 url('../assets/fh_title.jpg') center / cover;
+  color: #fff;
 }
 
 .slides-preview__content {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: max(0.5rem, 3cqi * var(--slide-fit, 1));
-  padding: max(1rem, 4.5cqi * var(--slide-fit, 1)) max(1rem, 5.5cqi) max(0.5rem, 1.5cqi);
+  gap: max(0.5rem, 1.8cqi * var(--slide-fit, 1));
+  padding: max(0.75rem, 3cqi * var(--slide-fit, 1)) max(0.75rem, 3.15cqi) max(0.5rem, 1cqi);
 }
 
 .slides-preview__title {
   width: 100%;
-  font-size: max(1.25rem, 4.8cqi * var(--slide-fit, 1));
+  font-size: max(1.125rem, 3.15cqi * var(--slide-fit, 1));
   font-weight: var(--font-weight-bold);
-  letter-spacing: -0.025em;
-  line-height: 1.15;
+  letter-spacing: normal;
+  line-height: 1.2;
   overflow-wrap: anywhere;
 }
 
+/* Text unter dem Logo, das Teil des Fotos ist */
 .slides-preview__frame--title .slides-preview__content {
-  align-items: center;
+  gap: max(0.25rem, 1.2cqi * var(--slide-fit, 1));
+  padding: 36.5cqi 2.5cqi 1.5cqi 35.8cqi;
+}
+
+.slides-preview__frame--title .slides-preview__title {
+  font-size: max(1rem, 3.75cqi * var(--slide-fit, 1));
+}
+
+.slides-preview__frame--title .slides-preview__title > span {
+  padding: 0.04em 0.1em;
+  background: var(--slide-grey);
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* Das Löschen-Symbol liegt hier auf dem dunklen Foto */
+.slides-preview__frame--title .icon-button:not(:hover) {
+  color: #fff;
+}
+
+.slides-preview__frame--section .slides-preview__content {
   justify-content: center;
+  padding-inline: 7.5cqi;
+}
+
+.slides-preview__frame--section .slides-preview__title {
+  color: var(--slide-blue);
+  font-size: max(1.5rem, 4.6cqi * var(--slide-fit, 1));
   text-align: center;
 }
 
-.slides-preview__frame--content .slides-preview__title:not(.slides-preview__input) {
-  width: fit-content;
-  min-width: 60%;
-  padding-bottom: 0.4em;
-  border-bottom: 3px solid var(--color-primary-border);
+.slides-preview__frame--discussion .slides-preview__content {
+  justify-content: center;
+  padding-inline: 7.5cqi;
 }
 
-.slides-preview__frame--title .slides-preview__title {
-  color: var(--color-primary);
+.slides-preview__frame--discussion .slides-preview__title {
+  color: var(--slide-blue);
 }
 
-.slides-preview__frame--closing .slides-preview__title {
-  color: var(--color-success-text);
+.slides-preview__frame--discussion :is(.slides-preview__title, .slides-preview__body-text, .slides-preview__input) {
+  text-align: center;
 }
 
-.slides-preview__frame--title .slides-preview__title {
-  font-size: max(1.75rem, 7.5cqi * var(--slide-fit, 1));
+.slides-preview__section-logo {
+  position: absolute;
+  bottom: 3cqi;
+  left: 3cqi;
+  width: 27cqi;
 }
 
 .slides-preview__bullets,
 .slides-preview__examples {
   display: flex;
   flex-direction: column;
-  gap: max(0.375rem, 1.5cqi * var(--slide-fit, 1));
+  gap: max(0.25rem, 0.9cqi * var(--slide-fit, 1));
   list-style: none;
 }
 
 .slides-preview__bullets,
 .slides-preview__body-text,
 .slides-preview__input--body {
-  font-size: max(0.875rem, 2.3cqi * var(--slide-fit, 1));
-  line-height: 1.5;
-  color: var(--color-text-secondary);
+  font-size: max(0.875rem, 2.5cqi * var(--slide-fit, 1));
+  line-height: 1.25;
+}
+
+.slides-preview__frame--title .slides-preview__bullets {
+  font-size: max(0.75rem, 2.1cqi * var(--slide-fit, 1));
 }
 
 .slides-preview__body-text {
@@ -154,20 +209,12 @@
 .slides-preview__bullet {
   display: flex;
   align-items: flex-start;
-  gap: 0.75em;
   overflow-wrap: anywhere;
 }
 
-/* Punkte als weiche Karten */
-:is(.slides-preview__frame--content, .slides-preview__frame--closing) .slides-preview__bullet:not(.slides-preview__bullet--add) {
-  padding: 0.5em 0.8em;
-  border: 1px solid var(--color-border);
-  border-radius: 0.5rem;
-  background: var(--color-bg-card);
-}
-
-.slides-preview__frame--title .slides-preview__bullet {
-  justify-content: center;
+.slides-preview__bullet--sub {
+  padding-left: 1.8em;
+  font-size: 0.84em;
 }
 
 .slides-preview__bullet > span:last-child {
@@ -176,68 +223,56 @@
 
 .slides-preview__bullet-marker {
   flex-shrink: 0;
-  width: 0.4em;
-  height: 0.4em;
-  margin-top: 0.55em;
-  border-radius: 50%;
-  background: var(--color-primary);
-}
-
-.slides-preview__frame--closing .slides-preview__bullet-marker {
-  background: var(--color-success);
+  width: 0.95em;
 }
 
 .slides-preview__frame--title .slides-preview__bullet-marker {
   display: none;
 }
 
-/* Nummer eines Schritts und Buchstabe einer Antwort */
-.slides-preview__bullets--process .slides-preview__bullet-marker,
-.slides-preview__bullets--question .slides-preview__bullet-marker {
-  display: grid;
-  place-items: center;
+.slides-preview__bullets--process .slides-preview__bullet:not(.slides-preview__bullet--sub) .slides-preview__bullet-marker {
   width: 1.5em;
-  height: 1.5em;
-  margin-top: 0;
-  color: var(--color-bg-card);
+  color: var(--slide-blue);
+}
+
+/* Lernziele, Agenda und Antworten als Zeilen wie im Export */
+.slides-preview__bullets.slides-preview__bullets--rows {
+  gap: 0;
+}
+
+.slides-preview__bullets--rows .slides-preview__bullet:not(.slides-preview__bullet--add) {
+  padding: 0.65em 0;
+  border-bottom: 1px solid #d5dade;
+  font-size: 1em;
+}
+
+.slides-preview__bullets--rows .slides-preview__bullet-marker {
+  width: 1.7em;
+  color: var(--slide-blue);
   font-weight: var(--font-weight-bold);
 }
 
-.slides-preview__bullets--question .slides-preview__bullet-marker {
-  background: var(--color-primary-light);
-  color: var(--color-primary);
+.slides-preview__body-text:is(.slides-preview__body-text--definition, .slides-preview__body-text--example) {
+  padding: 0.75em;
+  background: #f2f7fa;
 }
 
-/* Definition, Aufgabe oder Frage */
-.slides-preview__text-card {
-  padding: 0.7em 0.9em;
-  border: 1px solid var(--color-primary-border);
-  border-radius: 0.5rem;
-  background: var(--color-primary-light);
-  font-size: max(0.9375rem, 2.6cqi * var(--slide-fit, 1));
-  line-height: 1.4;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
-}
-
-.slides-preview__text-card--question {
-  font-weight: var(--font-weight-semibold);
+.slides-preview__body-text.slides-preview__body-text--example {
+  background: #f4f5f5;
 }
 
 .slides-preview__code,
 .slides-preview__input--code {
-  font-family: ui-monospace, Consolas, Menlo, monospace;
-  font-size: max(0.75rem, 1.9cqi * var(--slide-fit, 1));
-  line-height: 1.45;
+  font-family: Consolas, ui-monospace, Menlo, monospace;
+  font-size: max(0.75rem, 2.05cqi * var(--slide-fit, 1));
+  line-height: 1.25;
   tab-size: 4;
 }
 
 .slides-preview__code {
-  padding: 0.8em 1em;
-  border: 1px solid var(--color-primary-border);
-  border-radius: 0.5rem;
-  background: var(--color-bg-secondary);
-  color: var(--color-text-primary);
+  padding: 1em 1.2em;
+  background: #000;
+  color: #fff;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -248,58 +283,110 @@
   font-size: 1.05em;
 }
 
+/* Die Lücke zwischen den Spalten trennt sie wie Karten, die Zeilen bleiben trotzdem gleich hoch. */
 .slides-preview__comparison {
   width: 100%;
   table-layout: fixed;
-  border-collapse: collapse;
-  background: var(--color-bg-card);
-  font-size: max(0.875rem, 2.1cqi * var(--slide-fit, 1));
-  line-height: 1.35;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: max(0.8125rem, 2.3cqi * var(--slide-fit, 1));
+  line-height: 1.25;
 }
 
 .slides-preview__comparison :is(th, td) {
-  padding: 0.55em 0.75em;
-  border: 1px solid var(--color-border);
+  padding: 0.75em 0.9em;
+  border-right: 4px solid #fff;
   text-align: left;
   overflow-wrap: anywhere;
 }
 
-.slides-preview__comparison th {
-  background: var(--color-primary);
-  color: var(--color-bg-card);
+.slides-preview__comparison :is(th, td):last-child {
+  border-right: none;
 }
 
-.slides-preview__comparison tbody tr:nth-child(even) {
-  background: var(--color-primary-light);
+.slides-preview__comparison th {
+  background: var(--slide-blue);
+  color: #fff;
+}
+
+.slides-preview__comparison th:nth-child(2) {
+  background: var(--slide-grey);
+}
+
+.slides-preview__comparison th:nth-child(3) {
+  background: var(--slide-green);
+}
+
+.slides-preview__comparison td {
+  border-bottom: 1px solid #d5dade;
+  background: #f2f7fa;
+  background-clip: padding-box;
+}
+
+.slides-preview__comparison td:nth-child(2) {
+  background-color: #f4f5f5;
+}
+
+.slides-preview__comparison td:nth-child(3) {
+  background-color: #f5f8ec;
 }
 
 .slides-preview__example {
   display: flex;
   align-items: baseline;
-  gap: 0.625rem;
-  padding: 0.5em 0.75em;
-  border: 1px solid var(--color-warning-border);
-  border-radius: var(--radius-md);
-  background: var(--color-warning-bg);
-  color: var(--color-warning-text);
-  font-size: max(0.8125rem, 1.9cqi * var(--slide-fit, 1));
-  line-height: 1.5;
+  gap: 0.35em;
+  color: #454c55;
+  font-size: max(0.8125rem, 2.3cqi * var(--slide-fit, 1));
+  line-height: 1.25;
 }
 
 .slides-preview__example-label {
   flex-shrink: 0;
-  font-weight: var(--font-weight-semibold);
+  color: var(--slide-blue);
+  font-weight: var(--font-weight-bold);
 }
 
 .slides-preview__footer {
   display: flex;
-  justify-content: space-between;
-  padding: 0 max(1rem, 5.5cqi) max(0.5rem, 1.75cqi);
-  font-size: var(--font-size-xs);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
+  align-items: center;
+  height: max(1.75rem, 4.5cqi);
+  border-top: 1px solid var(--slide-line);
+  font-size: max(0.5rem, 1.05cqi);
+}
+
+.slides-preview__footer-logo {
+  height: 70%;
+  margin-left: 1.1cqi;
+}
+
+.slides-preview__footer-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0 1.1cqi;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slides-preview__footer-number {
+  display: grid;
+  place-items: center;
+  width: 6.6cqi;
+  height: 80%;
+  border-left: 1px solid var(--slide-line);
+}
+
+/* Auf Kapitelfolien steht nur die Seitenzahl */
+.slides-preview__frame--section .slides-preview__footer {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  border: none;
+}
+
+.slides-preview__frame--section .slides-preview__footer-number {
+  border: none;
 }
 
 .slides-preview__nav {
@@ -307,6 +394,41 @@
   align-items: center;
   justify-content: center;
   gap: var(--spacing-md);
+}
+
+.slides-preview__stage:focus {
+  outline: none;
+}
+
+/* Vollbild: nur die Folie, die Navigation erscheint beim Zeigen oder mit der Tastatur */
+.slides-preview__stage:fullscreen {
+  padding: 0;
+  background: #000;
+}
+
+.slides-preview__stage:fullscreen > .slides-preview__frame {
+  width: min(100vw, 100vh * 16 / 9);
+  border: none;
+  box-shadow: none;
+}
+
+.slides-preview__stage:fullscreen > .slides-preview__regenerate {
+  display: none;
+}
+
+.slides-preview__stage:fullscreen > .slides-preview__nav {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 0.75rem;
+  background: var(--color-bg-card);
+}
+
+@media (hover: hover) {
+  .slides-preview__stage:fullscreen > .slides-preview__nav:not(:hover, :has(:focus-visible)) {
+    opacity: 0;
+  }
 }
 
 /* Übersicht aller Folien; sie bestimmt die Höhe des Dialogs nicht mit, sondern scrollt */
@@ -378,7 +500,6 @@
 .slides-preview__thumb .slides-preview__frame {
   width: 60rem;
   margin: 0;
-  border-radius: 0;
   transform: scale(calc(8 / 60));
   transform-origin: top left;
 }
@@ -545,6 +666,15 @@
   .slides-preview__nav {
     order: -1;
     justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .slides-preview__nav > .secondary-button {
+    padding-inline: 0.75rem;
+  }
+
+  .slides-preview__fullscreen-label {
+    display: none;
   }
 
   .slides-preview__notes {

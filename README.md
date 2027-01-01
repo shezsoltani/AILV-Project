@@ -6,7 +6,7 @@ Web-App, mit der Lehrende Prüfungsfragen und Vorlesungsfolien per KI erstellen.
 
 Statt einer einzigen großen Anfrage durchläuft jeder Auftrag mehrere Stufen. Nach jeder Stufe prüft das Backend das Ergebnis und lässt Fehler von der KI korrigieren.
 
-![Foliensatz mit Vorschau, nummerierten Schritten und Sprechernotizen](docs/images/slides.png)
+![Foliensatz im FH-Design mit Übersicht, Vergleichstabelle und Sprechernotizen](docs/images/slides.png)
 
 | Thema und Unterlage angeben | Fragen mit Lösung und Beleg erhalten |
 |---|---|
@@ -15,7 +15,8 @@ Statt einer einzigen großen Anfrage durchläuft jeder Auftrag mehrere Stufen. N
 ## Funktionen
 
 - **Prüfungsfragen:** Single Choice, Multiple Response, Kurzantwort und Wahr/Falsch, bis zu 300 pro Auftrag, mit wählbarer Schwierigkeitsverteilung
-- **Foliensätze:** 5 bis 50 Folien mit Lernzielen, Definitionen, Vergleichen, Abläufen, Code, Formeln und Sprechernotizen
+- **Foliensätze:** 5 bis 50 Folien im Design der FH Technikum Wien. Ein Fallbeispiel führt ins Thema, dazu kommen Lernziele, Agenda, Kapitel, Definitionen, Vergleiche, Abläufe, Code, Formeln, eine Teamdiskussion und Sprechernotizen.
+- **Präsentieren:** Folien direkt im Browser im Vollbild zeigen, mit Pfeiltasten oder Presenter
 - **Eigene Unterlagen:** Grundlage kann ein PDF oder eingefügter Text sein. Fragen bekommen dann wörtliche [Belege aus der Unterlage](docs/features/fact-checking.md).
 - **Überarbeiten:** Inhalte selbst bearbeiten oder einzelne Fragen und Folien mit einer Anmerkung neu generieren lassen
 - **Archiv:** Sammlungen durchsuchen, erweitern und Lehrveranstaltungen zuordnen

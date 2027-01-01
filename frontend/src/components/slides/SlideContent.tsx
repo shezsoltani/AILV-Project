@@ -1,5 +1,7 @@
-import { Plus, X } from 'lucide-react';
+import { IndentDecrease, IndentIncrease, Plus, X } from 'lucide-react';
+import logo from '../../assets/fh_logo.png';
 import type { SlideColumn, SlideDraft } from '../../types/slides';
+import { getPointText, isSubPoint, toPoint } from '../../utils/subPoint';
 import { FormattedText } from '../shared/FormattedText';
 
 interface EditableTextProps {
@@ -8,9 +10,15 @@ interface EditableTextProps {
   onChange?: (value: string) => void;
   onRemove?: () => void;
   removeLabel?: string;
+  isIndented?: boolean;
+  onToggleIndent?: () => void;
 }
 
-function EditableText({ value, label, onChange, onRemove, removeLabel }: EditableTextProps) {
+function EditableText({
+  value, label, onChange, onRemove, removeLabel, isIndented, onToggleIndent,
+}: EditableTextProps) {
+  const indentLabel = isIndented ? 'Zum Hauptpunkt machen' : 'Zum Unterpunkt machen';
+
   if (!onChange) {
     return <span><FormattedText text={value} /></span>;
   }
@@ -24,6 +32,11 @@ function EditableText({ value, label, onChange, onRemove, removeLabel }: Editabl
         onChange={(event) => onChange(event.target.value)}
         rows={2}
       />
+      {onToggleIndent && (
+        <button type="button" className="icon-button" onClick={onToggleIndent} title={indentLabel} aria-label={indentLabel}>
+          {isIndented ? <IndentDecrease aria-hidden="true" /> : <IndentIncrease aria-hidden="true" />}
+        </button>
+      )}
       {onRemove && (
         <button
           type="button"
@@ -58,10 +71,15 @@ const replaceAt = (values: string[], index: number, value: string): string[] =>
 
 const removeAt = (values: string[], index: number): string[] => values.filter((_, i) => i !== index);
 
-const getMarker = (layout: SlideDraft['layout'], index: number): string | null => {
-  if (layout === 'process') return String(index + 1);
-  if (layout === 'question') return String.fromCharCode('A'.charCodeAt(0) + index);
-  return null;
+// Nummern und Buchstaben zählen nur Hauptpunkte, wie in PowerPoint.
+const getMarker = (layout: SlideDraft['layout'], bullets: string[], index: number): string => {
+  const mainPointsBefore = bullets.slice(0, index).filter((bullet) => !isSubPoint(bullet)).length;
+  if (isSubPoint(bullets[index])) return '•';
+  if (layout === 'objectives') return '✓';
+  if (layout === 'agenda') return `${mainPointsBefore + 1}`;
+  if (layout === 'process') return `${mainPointsBefore + 1}.`;
+  if (layout === 'question') return String.fromCharCode('A'.charCodeAt(0) + mainPointsBefore);
+  return '•';
 };
 
 interface ComparisonProps {
@@ -141,7 +159,10 @@ export function SlideContent({ slide, onChange }: SlideContentProps) {
   const isCode = layout === 'code';
   const textLabel = isCode ? 'Code' : isFreetext ? 'Freitext' : 'Text';
   const canAddBullets = slide.slide_type !== 'title';
-  const BulletList = getMarker(layout, 0) ? 'ol' : 'ul';
+  const hasRows = layout === 'objectives' || layout === 'agenda' || layout === 'question';
+  const canIndent = canAddBullets && !hasRows;
+  const hasBullets = layout !== 'comparison' && layout !== 'section' && layout !== 'discussion' && !isFreetext;
+  const BulletList = layout === 'process' || layout === 'agenda' || layout === 'question' ? 'ol' : 'ul';
 
   return (
     <div className="slides-preview__content">
@@ -154,8 +175,10 @@ export function SlideContent({ slide, onChange }: SlideContentProps) {
           rows={2}
         />
       ) : (
-        <h2 className="slides-preview__title"><FormattedText text={slide.title} /></h2>
+        <h2 className="slides-preview__title"><span><FormattedText text={slide.title} /></span></h2>
       )}
+
+      {layout === 'section' && <img className="slides-preview__section-logo" src={logo} alt="" />}
 
       {hasText && (
         change ? (
@@ -165,14 +188,12 @@ export function SlideContent({ slide, onChange }: SlideContentProps) {
             spellCheck={!isCode}
             value={slide.body_text ?? ''}
             onChange={(event) => change({ body_text: event.target.value })}
-            rows={isFreetext ? 8 : 3}
+            rows={isFreetext || layout === 'discussion' ? 8 : layout === 'example' ? 5 : 3}
           />
         ) : isCode ? (
           <pre className="slides-preview__code"><code>{slide.body_text}</code></pre>
         ) : (
-          <p className={isFreetext ? 'slides-preview__body-text' : `slides-preview__text-card slides-preview__text-card--${layout}`}>
-            <FormattedText text={slide.body_text ?? ''} />
-          </p>
+          <p className={`slides-preview__body-text${layout ? ` slides-preview__body-text--${layout}` : ''}`}><FormattedText text={slide.body_text ?? ''} /></p>
         )
       )}
 
@@ -180,15 +201,22 @@ export function SlideContent({ slide, onChange }: SlideContentProps) {
         <Comparison columns={slide.columns ?? []} onChange={change && ((columns) => change({ columns }))} />
       )}
 
-      {layout !== 'comparison' && !isFreetext && (bullets.length > 0 || change) && (
-        <BulletList className={`slides-preview__bullets${layout ? ` slides-preview__bullets--${layout}` : ''}`}>
+      {hasBullets && (bullets.length > 0 || change) && (
+        <BulletList
+          className={`slides-preview__bullets${hasRows ? ' slides-preview__bullets--rows' : ''}${layout ? ` slides-preview__bullets--${layout}` : ''}`}
+        >
           {bullets.map((bullet, index) => (
-            <li className="slides-preview__bullet" key={index}>
-              <span className="slides-preview__bullet-marker" aria-hidden="true">{getMarker(layout, index)}</span>
+            <li className={`slides-preview__bullet${isSubPoint(bullet) ? ' slides-preview__bullet--sub' : ''}`} key={index}>
+              <span className="slides-preview__bullet-marker" aria-hidden="true">{getMarker(layout, bullets, index)}</span>
               <EditableText
-                value={bullet}
+                value={getPointText(bullet)}
                 label={`Punkt ${index + 1}`}
-                onChange={change && ((value) => change({ bullets: replaceAt(bullets, index, value) }))}
+                onChange={change && ((value) =>
+                  change({ bullets: replaceAt(bullets, index, toPoint(value, isSubPoint(bullet))) }))}
+                isIndented={isSubPoint(bullet)}
+                onToggleIndent={change && canIndent && (index > 0 || isSubPoint(bullet))
+                  ? () => change({ bullets: replaceAt(bullets, index, toPoint(getPointText(bullet), !isSubPoint(bullet))) })
+                  : undefined}
                 onRemove={change && (() => change({ bullets: removeAt(bullets, index) }))}
                 removeLabel="Punkt löschen"
               />

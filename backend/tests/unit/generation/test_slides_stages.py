@@ -57,10 +57,136 @@ async def test_outline_treats_null_as_text_like_a_missing_layout():
     assert [slide["layout"] for slide in result] == [None, None]
 
 
-def test_code_slides_drop_examples():
-    slides = [{"position": 2, "layout": "code", "body_text": "print(1)", "bullets": ["Gibt 1 aus"], "examples": ["Ausgabe"]}]
-    slides_content_service.apply_layouts(slides, [{"position": 2, "layout": "code"}])
+@pytest.mark.parametrize(("custom_prompt", "slide_count", "expected"), [(None, 6, 1), (None, 14, 2), ("Eigener Prompt", 14, 14)])
+async def test_outline_limits_examples_unless_the_prompt_is_custom(custom_prompt, slide_count, expected):
+    outline = [
+        {"position": i + 1, "slide_type": "content", "layout": None, "title": f"Thema {i + 1}", "example": "Ein Beispiel"}
+        for i in range(slide_count)
+    ]
+    outline[0]["slide_type"] = "title"
+    outline[-1]["slide_type"] = "closing"
+    result = await slides_outline_service.generate_valid_slides_outline(
+        db=None, request_id=uuid4(), language="de", base_context={}, expected_count=slide_count,
+        custom_prompt=custom_prompt, stage_runner=FakeStageRunner([json.dumps(outline)]),
+    )
+    assert sum(slide["example"] is not None for slide in result) == expected
+
+
+def _outline(*layouts):
+    slides = [
+        {"position": i, "slide_type": "content", "layout": layout, "title": f"Thema {i}"}
+        for i, layout in enumerate((None, *layouts, None), start=1)
+    ]
+    slides[0]["slide_type"], slides[-1]["slide_type"] = "title", "closing"
+    return slides
+
+
+async def _generate_outline(answers, custom_prompt=None):
+    runner = FakeStageRunner([json.dumps(answer) if isinstance(answer, list) else answer for answer in answers])
+    result = await slides_outline_service.generate_valid_slides_outline(
+        db=None, request_id=uuid4(), language="de", base_context={}, expected_count=5,
+        custom_prompt=custom_prompt, stage_runner=runner,
+    )
+    return result, runner
+
+
+async def test_outline_with_wrong_structure_is_sent_back_with_all_problems():
+    valid = _outline("objectives", "example", "definition")
+    result, runner = await _generate_outline([_outline("bullets", "bullets", "definition"), valid])
+
+    assert result == valid
+    error = runner.calls[1].context["previous_error"]
+    assert "'objectives' exactly once, at position 2" in error
+    assert "'example' exactly once, at position 3" in error
+
+
+async def test_outline_with_fewest_structure_problems_is_used_after_the_last_attempt():
+    best = _outline("objectives", "example", "bullets")
+    result, runner = await _generate_outline([_outline("bullets", "bullets", "bullets"), best, "kein JSON"])
+
+    assert result == best
+    assert len(runner.calls) == 3
+
+
+async def test_custom_outline_prompt_may_use_any_structure():
+    outline = _outline("bullets", "bullets", "bullets")
+    result, runner = await _generate_outline([outline], custom_prompt="Eigener Prompt")
+
+    assert result == outline
+    assert len(runner.calls) == 1
+
+
+async def test_agenda_and_chapter_slides_keep_the_names_of_the_outline():
+    agenda = {"position": 1, "slide_type": "content", "layout": "agenda", "title": "Agenda"}
+    chapter = {"position": 2, "slide_type": "content", "layout": "section", "title": "Aufbau"}
+    full_outline = [agenda, chapter, {**chapter, "position": 3, "title": "Grenzen"}]
+    notes = "Wort " * 30
+    content = [{**agenda, "bullets": ["Aufbau von Indizes"], "notes": notes}, {**chapter, "bullets": [], "notes": notes}]
+    renamed = [{**content[0], "bullets": ["Erstens", "Zweitens"]}, {**content[1], "title": "Struktur"}]
+
+    written = await slides_content_service.generate_valid_slides_content(
+        db=None, request_id=uuid4(), language="de", outline=full_outline[:2], full_outline=full_outline,
+        base_context={}, stage_runner=FakeStageRunner([json.dumps(content)]),
+    )
+    improved = await slides_improve_service.generate_valid_improved_slides(
+        db=None, request_id=uuid4(), language="de", content_slides=written,
+        stage_runner=FakeStageRunner([json.dumps(renamed)]),
+    )
+
+    for slides in (written, improved):
+        assert slides[0]["bullets"] == ["Aufbau", "Grenzen"]
+        assert slides[1]["title"] == "Aufbau"
+
+
+async def test_agenda_without_chapter_slides_is_written_by_the_ai():
+    agenda = {"position": 1, "slide_type": "content", "layout": "agenda", "title": "Agenda"}
+    bullets = ["Aufbau", "Einsatz", "Grenzen"]
+    result = await slides_content_service.generate_valid_slides_content(
+        db=None, request_id=uuid4(), language="de", outline=[agenda], base_context={},
+        stage_runner=FakeStageRunner([json.dumps([{**agenda, "bullets": bullets, "notes": "Wort " * 30}])]),
+    )
+    assert result[0]["bullets"] == bullets
+
+
+@pytest.mark.parametrize("layout", ["objectives", "agenda", "section", "example", "question", "discussion", "code"])
+def test_slides_without_room_for_examples_drop_them(layout):
+    slides = [{"position": 2, "title": "Indizes", "layout": layout, "body_text": "print(1)", "bullets": ["Gibt 1 aus"], "examples": ["Ausgabe"]}]
+    slides_content_service.apply_layouts(slides, [{"position": 2, "layout": layout}], "de")
     assert slides[0]["examples"] == []
+
+
+@pytest.mark.parametrize(("language", "layout", "title", "expected"), [
+    ("de", "example", "Annas Webshop", "Fallbeispiel: Annas Webshop"),
+    ("de", "example", "Fallbeispiel: Annas Webshop", "Fallbeispiel: Annas Webshop"),
+    ("de", "discussion", "Grenzen von Indizes", "Teamdiskussion: Grenzen von Indizes"),
+    ("en", "example", "Evaluating Predictions", "Case Study: Evaluating Predictions"),
+    ("en", "discussion", "Team Discussion", "Team Discussion"),
+    ("de", "bullets", "Indizes", "Indizes"),
+])
+def test_case_studies_and_discussions_are_labelled_in_the_title(language, layout, title, expected):
+    slides = [{"position": 2, "title": title, "body_text": "Text"}]
+    slides_content_service.apply_layouts(slides, [{"layout": layout}], language)
+    assert slides[0]["title"] == expected
+
+
+@pytest.mark.parametrize(("source", "expected"), [
+    ({"example": None}, []),
+    ({"example": "null"}, []),
+    ({"example": "Ein Telefonbuch"}, ["Wie ein Telefonbuch."]),
+    ({"examples": []}, []),
+    ({"examples": ["Telefonbuch"]}, ["Wie ein Telefonbuch."]),
+    ({}, ["Wie ein Telefonbuch."]),
+])
+def test_examples_only_appear_where_the_previous_stage_planned_them(source, expected):
+    slides = [{"position": 2, "title": "Indizes", "examples": ["Wie ein Telefonbuch."]}]
+    slides_content_service.apply_layouts(slides, [{"layout": "bullets", **source}], "de")
+    assert slides[0]["examples"] == expected
+
+
+def test_sentences_of_an_example_become_one_example():
+    slides = [{"position": 2, "bullets": [], "examples": ["Anna löscht den Container.", "Die Daten sind weg."]}]
+    slides_content_service.apply_layouts(slides, [{"position": 2, "layout": "bullets"}], "de")
+    assert slides[0]["examples"] == ["Anna löscht den Container. Die Daten sind weg."]
 
 
 @pytest.fixture(params=["SLIDES_OUTLINE", "SLIDES_CONTENT", "SLIDES_IMPROVE"])
@@ -306,6 +432,16 @@ async def test_layout_comes_from_outline_and_hidden_fields_are_dropped():
     assert content == improved == [expected]
 
 
+async def test_dash_before_every_bullet_is_a_list_marker_and_needs_no_retry():
+    outline = [{"position": 2, "slide_type": "content", "layout": "bullets", "title": "Indizes"}]
+    bullets = ["- Beschleunigt die Suche", "- Kostet zusätzlichen Speicher", "- Bremst jeden Schreibzugriff"]
+    runner = FakeStageRunner([json.dumps([{**outline[0], "bullets": bullets, "examples": [], "notes": "Wort " * 60}])])
+    result = await slides_content_service.generate_valid_slides_content(
+        db=None, request_id=uuid4(), language="de", outline=outline, base_context={}, stage_runner=runner,
+    )
+    assert result[0]["bullets"] == ["Beschleunigt die Suche", "Kostet zusätzlichen Speicher", "Bremst jeden Schreibzugriff"]
+
+
 async def test_comparison_without_bullets_field_needs_no_retry():
     outline = [{"position": 2, "slide_type": "content", "layout": "comparison", "title": "B-Baum und Hash"}]
     points = ["Sucht einzelne Werte", "Liest ganze Bereiche"]
@@ -333,3 +469,28 @@ async def test_empty_body_text_does_not_turn_a_title_slide_into_freetext():
     )
 
     assert "body_text" not in result[0]
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+async def test_improve_compares_with_earlier_slides_but_returns_only_its_own(language):
+    earlier = [{
+        "position": 1, "slide_type": "content", "layout": "bullets", "title": "Indizes",
+        "bullets": ["Indizes beschleunigen Suchen"], "examples": [], "notes": "Nur für die Lehrperson",
+    }]
+    own = [{
+        "position": 2, "slide_type": "closing", "title": "Zusammenfassung",
+        "bullets": ["Tabellen strukturieren Daten", "Schlüssel verbinden Tabellen"], "examples": [],
+    }]
+    runner = FakeStageRunner([json.dumps(earlier + own)])
+
+    result = await slides_improve_service.generate_valid_improved_slides(
+        db=None, request_id=uuid4(), language=language, content_slides=own, earlier_slides=earlier, stage_runner=runner,
+    )
+
+    assert result == own
+    slides_raw = runner.calls[0].context["slides_raw"]
+    own_json, _, comparison = slides_raw.partition("\n\n")
+    assert json.loads(own_json) == own
+    assert comparison.startswith(slides_improve_service.EARLIER_SLIDES_NOTE[language])
+    assert "Indizes beschleunigen Suchen" in comparison
+    assert "Nur für die Lehrperson" not in comparison

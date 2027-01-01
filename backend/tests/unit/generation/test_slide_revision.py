@@ -82,6 +82,11 @@ async def test_closing_slide_has_no_layout():
     assert (revision.slide_type, revision.layout) == ("closing", None)
 
 
+async def test_dash_before_every_bullet_is_a_list_marker():
+    revision, _ = await revise({**NEW, "bullets": [f"- {bullet}" for bullet in NEW["bullets"]]})
+    assert revision.bullets == NEW["bullets"]
+
+
 async def test_single_slide_in_an_array_is_accepted():
     revision, _ = await revise([NEW])
     assert revision.title == NEW["title"]

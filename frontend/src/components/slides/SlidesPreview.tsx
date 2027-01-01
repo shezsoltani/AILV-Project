@@ -1,22 +1,33 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize, Minimize, RefreshCw } from 'lucide-react';
+import logo from '../../assets/fh_logo.png';
 import type { SlideDraft } from '../../types/slides';
+import { useFullscreen } from '../../hooks/slides/useFullscreen';
 import { useSlideFit } from '../../hooks/slides/useSlideFit';
 import { FormattedText } from '../shared/FormattedText';
 import { SlideContent } from './SlideContent';
 import { getFrameClassName } from './slideFrame';
 import { SlideThumbnail } from './SlideThumbnail';
 
+// Presenter schicken Bild auf und Bild ab statt der Pfeiltasten.
+const PREVIOUS_KEYS = ['ArrowLeft', 'PageUp'];
+const NEXT_KEYS = ['ArrowRight', 'PageDown'];
+
 interface SlidesPreviewProps {
   slides: SlideDraft[];
+  deckTitle: string;
   isEditing?: boolean;
   onSlideChange?: (index: number, updatedSlide: SlideDraft) => void;
   onRegenerate?: (index: number) => void;
 }
 
-export const SlidesPreview: React.FC<SlidesPreviewProps> = ({ slides, isEditing, onSlideChange, onRegenerate }) => {
+export const SlidesPreview: React.FC<SlidesPreviewProps> = ({
+  slides, deckTitle, isEditing, onSlideChange, onRegenerate,
+}) => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const activeThumbRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const { isSupported: canPresent, isFullscreen, toggleFullscreen } = useFullscreen(stageRef);
 
   useEffect(
     function keepActiveThumbVisible() {
@@ -41,11 +52,13 @@ export const SlidesPreview: React.FC<SlidesPreviewProps> = ({ slides, isEditing,
         return;
       }
 
-      if (event.key === 'ArrowLeft') {
+      if (PREVIOUS_KEYS.includes(event.key)) {
+        event.preventDefault();
         setCurrentIndex((index) => Math.max(index - 1, 0));
       }
 
-      if (event.key === 'ArrowRight') {
+      if (NEXT_KEYS.includes(event.key)) {
+        event.preventDefault();
         setCurrentIndex((index) => Math.min(index + 1, slides.length - 1));
       }
     };
@@ -71,7 +84,7 @@ export const SlidesPreview: React.FC<SlidesPreviewProps> = ({ slides, isEditing,
 
   return (
     <section className={`slides-preview${showNotes ? ' slides-preview--with-notes' : ''}`} aria-label="Folien-Vorschau">
-      <div className="slides-preview__stage">
+      <div ref={stageRef} className="slides-preview__stage" tabIndex={-1}>
       {onRegenerate && (
         <button
           className="secondary-button slides-preview__regenerate"
@@ -85,17 +98,24 @@ export const SlidesPreview: React.FC<SlidesPreviewProps> = ({ slides, isEditing,
       <div
         key={currentIndex}
         ref={frameRef}
-        className={`slides-preview__frame ${getFrameClassName(currentSlide.slide_type)} ${isEditing ? 'slides-preview__frame--editable' : ''}`}
+        className={`slides-preview__frame ${getFrameClassName(currentSlide)} ${isEditing ? 'slides-preview__frame--editable' : ''}`}
         role="group"
         aria-roledescription="Folie"
         aria-label={`Folie ${currentIndex + 1} von ${slides.length}: ${currentSlide.title}`}
       >
         <SlideContent slide={currentSlide} onChange={isEditing ? changeSlide : undefined} />
 
-        <div className="slides-preview__footer" aria-hidden="true">
-          <span className="slides-preview__footer-brand">AI-LV Assistant</span>
-          <span className="slides-preview__footer-number">{String(currentIndex + 1).padStart(2, '0')}</span>
-        </div>
+        {currentSlide.slide_type !== 'title' && (
+          <div className="slides-preview__footer" aria-hidden="true">
+            {currentSlide.layout !== 'section' && (
+              <>
+                <img className="slides-preview__footer-logo" src={logo} alt="" />
+                <span className="slides-preview__footer-title">{deckTitle}</span>
+              </>
+            )}
+            <span className="slides-preview__footer-number">{currentIndex + 1}</span>
+          </div>
+        )}
       </div>
 
       <div className="slides-preview__nav">
@@ -120,6 +140,17 @@ export const SlidesPreview: React.FC<SlidesPreviewProps> = ({ slides, isEditing,
           Weiter
           <ChevronRight aria-hidden="true" />
         </button>
+        {canPresent && !isEditing && (
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={toggleFullscreen}
+            aria-label={isFullscreen ? 'Vollbild beenden' : 'Vollbild'}
+          >
+            {isFullscreen ? <Minimize aria-hidden="true" /> : <Maximize aria-hidden="true" />}
+            <span className="slides-preview__fullscreen-label">{isFullscreen ? 'Vollbild beenden' : 'Vollbild'}</span>
+          </button>
+        )}
       </div>
       </div>
 
@@ -138,7 +169,7 @@ export const SlidesPreview: React.FC<SlidesPreviewProps> = ({ slides, isEditing,
               aria-current={index === currentIndex ? 'true' : undefined}
             />
             <span className="slides-preview__thumb-number" aria-hidden="true">{index + 1}</span>
-            <SlideThumbnail slide={slide} frameClassName={getFrameClassName(slide.slide_type)} />
+            <SlideThumbnail slide={slide} frameClassName={getFrameClassName(slide)} />
           </div>
         ))}
       </nav>
