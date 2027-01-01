@@ -72,6 +72,82 @@ async def test_outline_limits_examples_unless_the_prompt_is_custom(custom_prompt
     assert sum(slide["example"] is not None for slide in result) == expected
 
 
+def _outline(*layouts):
+    slides = [
+        {"position": i, "slide_type": "content", "layout": layout, "title": f"Thema {i}"}
+        for i, layout in enumerate((None, *layouts, None), start=1)
+    ]
+    slides[0]["slide_type"], slides[-1]["slide_type"] = "title", "closing"
+    return slides
+
+
+async def _generate_outline(answers, custom_prompt=None):
+    runner = FakeStageRunner([json.dumps(answer) if isinstance(answer, list) else answer for answer in answers])
+    result = await slides_outline_service.generate_valid_slides_outline(
+        db=None, request_id=uuid4(), language="de", base_context={}, expected_count=5,
+        custom_prompt=custom_prompt, stage_runner=runner,
+    )
+    return result, runner
+
+
+async def test_outline_with_wrong_structure_is_sent_back_with_all_problems():
+    valid = _outline("objectives", "example", "definition")
+    result, runner = await _generate_outline([_outline("bullets", "bullets", "definition"), valid])
+
+    assert result == valid
+    error = runner.calls[1].context["previous_error"]
+    assert "'objectives' exactly once, at position 2" in error
+    assert "'example' exactly once, at position 3" in error
+
+
+async def test_outline_with_fewest_structure_problems_is_used_after_the_last_attempt():
+    best = _outline("objectives", "example", "bullets")
+    result, runner = await _generate_outline([_outline("bullets", "bullets", "bullets"), best, "kein JSON"])
+
+    assert result == best
+    assert len(runner.calls) == 3
+
+
+async def test_custom_outline_prompt_may_use_any_structure():
+    outline = _outline("bullets", "bullets", "bullets")
+    result, runner = await _generate_outline([outline], custom_prompt="Eigener Prompt")
+
+    assert result == outline
+    assert len(runner.calls) == 1
+
+
+async def test_agenda_and_chapter_slides_keep_the_names_of_the_outline():
+    agenda = {"position": 1, "slide_type": "content", "layout": "agenda", "title": "Agenda"}
+    chapter = {"position": 2, "slide_type": "content", "layout": "section", "title": "Aufbau"}
+    full_outline = [agenda, chapter, {**chapter, "position": 3, "title": "Grenzen"}]
+    notes = "Wort " * 30
+    content = [{**agenda, "bullets": ["Aufbau von Indizes"], "notes": notes}, {**chapter, "bullets": [], "notes": notes}]
+    renamed = [{**content[0], "bullets": ["Erstens", "Zweitens"]}, {**content[1], "title": "Struktur"}]
+
+    written = await slides_content_service.generate_valid_slides_content(
+        db=None, request_id=uuid4(), language="de", outline=full_outline[:2], full_outline=full_outline,
+        base_context={}, stage_runner=FakeStageRunner([json.dumps(content)]),
+    )
+    improved = await slides_improve_service.generate_valid_improved_slides(
+        db=None, request_id=uuid4(), language="de", content_slides=written,
+        stage_runner=FakeStageRunner([json.dumps(renamed)]),
+    )
+
+    for slides in (written, improved):
+        assert slides[0]["bullets"] == ["Aufbau", "Grenzen"]
+        assert slides[1]["title"] == "Aufbau"
+
+
+async def test_agenda_without_chapter_slides_is_written_by_the_ai():
+    agenda = {"position": 1, "slide_type": "content", "layout": "agenda", "title": "Agenda"}
+    bullets = ["Aufbau", "Einsatz", "Grenzen"]
+    result = await slides_content_service.generate_valid_slides_content(
+        db=None, request_id=uuid4(), language="de", outline=[agenda], base_context={},
+        stage_runner=FakeStageRunner([json.dumps([{**agenda, "bullets": bullets, "notes": "Wort " * 30}])]),
+    )
+    assert result[0]["bullets"] == bullets
+
+
 @pytest.mark.parametrize("layout", ["objectives", "agenda", "section", "example", "question", "discussion", "code"])
 def test_slides_without_room_for_examples_drop_them(layout):
     slides = [{"position": 2, "title": "Indizes", "layout": layout, "body_text": "print(1)", "bullets": ["Gibt 1 aus"], "examples": ["Ausgabe"]}]

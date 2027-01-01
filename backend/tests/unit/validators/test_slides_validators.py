@@ -7,7 +7,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.services.validators.slides_request_validator import SlidesGenerateRequestValidator
-from app.services.validators.slides_outline_validator import validate_slide_outline
+from app.services.validators.slides_outline_validator import find_structure_problems, validate_slide_outline
 from app.services.validators.slides_content_validator import validate_slides_content
 from app.services.validators.slides_improve_validator import validate_slides_improve
 from app.core.exceptions import (
@@ -592,3 +592,52 @@ def test_outline_rejects_unsuitable_layouts(index, layout, mode):
 def test_outline_accepts_layouts_on_content_slides_only():
     outline = [{**item, "layout": "process" if item["slide_type"] == "content" else None} for item in _outline(4)]
     validate_slide_outline(outline, 4)
+
+
+def _structure(*layouts, titles=None):
+    return [
+        {"position": i, "title": f"Thema {i}" if titles is None else titles[i - 1], "layout": layout}
+        for i, layout in enumerate((None, *layouts, None), start=1)
+    ]
+
+
+START = ("objectives", "example", "definition")
+LONG_START = ("objectives", "agenda", "example", "definition")
+
+
+@pytest.mark.parametrize("layouts", [
+    START,
+    (*START, *["bullets"] * 4, "discussion"),
+    (*LONG_START, *["bullets"] * 5, "discussion"),
+    (*LONG_START, *["section", "bullets", "code", "process"] * 3, "discussion"),
+])
+def test_outline_following_the_template_has_no_structure_problems(layouts):
+    assert find_structure_problems(_structure(*layouts)) == []
+
+
+@pytest.mark.parametrize(("layouts", "expected"), [
+    (("example", "objectives", "definition"), ["'objectives'", "'example'"]),
+    (("objectives", "example", "bullets"), ["Slide 4 must have layout 'definition'"]),
+    (("objectives", "example", "definition", "example"), ["'example' exactly once"]),
+    ((*START, *["bullets"] * 5), ["'discussion' exactly once, at position 9"]),
+    ((*START, "section", "bullets"), ["Do not use layout 'section' for 7 slides"]),
+    ((*LONG_START, *["bullets"] * 12, "discussion"), ["at least 2; found 0"]),
+    ((*LONG_START, "section", "section", *["bullets"] * 9, "discussion"), ["chapter at position 6 has no slides"]),
+    ((*LONG_START, "section", *["bullets"] * 9, "section", "discussion"), ["chapter at position 16 has no slides"]),
+])
+def test_structure_problems_name_the_slide(layouts, expected):
+    problems = find_structure_problems(_structure(*layouts))
+    assert len(problems) == len(expected)
+    for problem, text in zip(problems, expected):
+        assert text in problem
+
+
+def test_outline_without_any_layout_may_use_any_structure():
+    assert find_structure_problems(_structure(None, None, None)) == []
+
+
+@pytest.mark.parametrize("content_mode", ["bullets", "freetext"])
+def test_duplicate_titles_are_a_structure_problem(content_mode):
+    outline = _structure(*START, titles=["Indizes", "Lernziele", "Fall", "indizes ", "Ende"])
+    problems = find_structure_problems(outline, content_mode)
+    assert problems == ["Title 'indizes ' at position 4 is already used by another slide."]

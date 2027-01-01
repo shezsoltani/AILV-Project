@@ -73,6 +73,20 @@ def _align_with_outline(content: object, outline: list[dict]) -> object:
     ]
 
 
+def _fill_agenda(content: object, outline: list[dict]) -> object:
+    """Gibt es Kapitelfolien, nennt die Agenda genau deren Titel."""
+    chapters = [slide["title"] for slide in outline if slide.get("layout") == "section"]
+    agenda_positions = [slide["position"] for slide in outline if slide.get("layout") == "agenda"]
+    rule = LAYOUT_RULES["agenda"]
+    is_slide_list = isinstance(content, list) and all(isinstance(slide, dict) for slide in content)
+    if not is_slide_list or not rule.min_bullets <= len(chapters) <= rule.max_bullets:
+        return content
+    return [
+        {**slide, "bullets": chapters} if slide.get("position") in agenda_positions else slide
+        for slide in content
+    ]
+
+
 async def generate_valid_slides_content(
     db: Session,
     request_id: UUID,
@@ -111,6 +125,7 @@ async def generate_valid_slides_content(
 
         try:
             content = _align_with_outline(parse_json_with_formulas(llm_response), outline)
+            content = _fill_agenda(content, full_outline or outline)
             validate_slides_content(content, outline, content_mode)
             apply_layouts(content, outline, language)
             return content

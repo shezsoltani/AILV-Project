@@ -63,6 +63,8 @@ Das Muster folgt den Folien der FH: kurze Titel, Punkte mit Unterpunkten und ab 
 
 Welche Felder ein Layout füllt und wie viel Text erlaubt ist, steht in `LAYOUT_RULES` in `validators/slides_content_validator.py`. Jede Einheit beginnt mit einem Fallbeispiel, die Folie danach löst es und stellt damit das Thema vor. Alle weiteren Folien bauen darauf auf; `link` in der Gliederung hält fest, wie eine Folie an die vorherige anschließt. Ein „Bsp.“ steht nur dort, wo die Gliederung für schwierigen Stoff eines vorsieht.
 
+Diesen Aufbau prüft `find_structure_problems` in `validators/slides_outline_validator.py`, außer bei eigenen Prompts. Stimmt er auch nach 3 Versuchen nicht, gilt die Gliederung mit den wenigsten Fehlern. Gibt es Kapitelfolien, übernimmt die Agenda deren Titel im Code, und `SLIDES_IMPROVE` kann sie nicht umbenennen.
+
 ### Neu generieren
 
 - **Fragen im Archiv:** `REVISE` bekommt die ausgewählten Fragen, die übrigen der Sammlung und auf Wunsch eine Anmerkung. Die neuen Fassungen sind Entwürfe, bis sie eine Frage ersetzen oder zusätzlich übernommen werden.

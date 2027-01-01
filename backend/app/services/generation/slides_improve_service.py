@@ -12,6 +12,18 @@ from ..llm_provider import LLMProvider
 from ...models.slides_models import DEFAULT_CONTENT_MODE, FREETEXT_MAX_WORDS, FREETEXT_MIN_WORDS
 
 
+def _keep_chapter_names(improved: object, content_slides: list[dict]) -> object:
+    """Agenda und Kapitelfolien nennen dieselben Namen, auch wenn die KI einen davon umformuliert."""
+    if not isinstance(improved, list) or not all(isinstance(slide, dict) for slide in improved):
+        return improved
+    kept_fields = {"section": "title", "agenda": "bullets"}
+    kept = {
+        slide["position"]: {field: slide[field]}
+        for slide in content_slides if (field := kept_fields.get(slide.get("layout")))
+    }
+    return [{**slide, **kept.get(slide.get("position"), {})} for slide in improved]
+
+
 async def generate_valid_improved_slides(
     db: Session,
     request_id: UUID,
@@ -46,7 +58,7 @@ async def generate_valid_improved_slides(
         )
 
         try:
-            improved_slides = parse_json_with_formulas(llm_response)
+            improved_slides = _keep_chapter_names(parse_json_with_formulas(llm_response), content_slides)
             validate_slides_improve(improved_slides, content_slides, content_mode)
             apply_layouts(improved_slides, content_slides, language)
             return improved_slides
