@@ -2,6 +2,9 @@ import os
 from dataclasses import dataclass, field
 from typing import Optional
 
+LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
+REQUIRED_VARIABLES = ("JWT_SECRET_KEY", "SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "MAIL_FROM")
+
 
 def _read_batch_size(name: str, default: int, maximum: int) -> int:
     value = os.getenv(name, str(default))
@@ -25,6 +28,21 @@ def _read_limit(name: str, default: int) -> int:
     if limit < 1:
         raise RuntimeError(message)
     return limit
+
+
+def _read_smtp_port() -> int:
+    value = os.getenv("SMTP_PORT", "").strip() or "587"
+    if not value.isdecimal() or not 1 <= int(value) <= 65535:
+        raise RuntimeError(f"SMTP_PORT must be an integer between 1 and 65535; got {value!r}.")
+    return int(value)
+
+
+def _read_log_level() -> str:
+    value = os.getenv("LOG_LEVEL", "").strip() or "INFO"
+    level = value.upper()
+    if level not in LOG_LEVELS:
+        raise RuntimeError(f"LOG_LEVEL must be one of {', '.join(LOG_LEVELS)}; got {value!r}.")
+    return level
 
 
 def _threshold_from_env() -> float:
@@ -59,6 +77,8 @@ class Settings:
 
     enable_docs: bool
 
+    log_level: str = "INFO"
+
     ollama_enabled: bool = False
     ollama_base_url: str = "http://host.docker.internal:11434"
     ollama_models: tuple[str, ...] = ("qwen3:8b",)
@@ -87,6 +107,10 @@ class Settings:
     @classmethod
     def from_env(cls) -> "Settings":
         """Liest Konfiguration aus Environment-Variablen."""
+        missing = [name for name in REQUIRED_VARIABLES if not os.getenv(name, "").strip()]
+        if missing:
+            raise RuntimeError(f"Missing required environment variables: {', '.join(missing)}")
+
         # OPENAI_API_KEY
         api_key = os.getenv("OPENAI_API_KEY", "").strip()
         openai_api_key = api_key if api_key else None
@@ -96,21 +120,15 @@ class Settings:
         openai_model_name = model_name if model_name else "gpt-4o"
 
         # JWT
-        jwt_secret_key = os.getenv("JWT_SECRET_KEY", "")
-        if not jwt_secret_key:
-            raise RuntimeError("JWT_SECRET_KEY environment variable not set")
-
+        jwt_secret_key = os.environ["JWT_SECRET_KEY"]
         jwt_algorithm = os.getenv("JWT_ALGORITHM", "HS256")
 
         # SMTP (E-Mails)
-        smtp_host = os.getenv("SMTP_HOST")
-        smtp_port = int(os.getenv("SMTP_PORT", "587"))
-        smtp_user = os.getenv("SMTP_USER")
-        smtp_password = os.getenv("SMTP_PASSWORD")
-        mail_from = os.getenv("MAIL_FROM")
-
-        if not all([smtp_host, smtp_user, smtp_password, mail_from]):
-            raise RuntimeError("SMTP configuration incomplete")
+        smtp_host = os.environ["SMTP_HOST"]
+        smtp_port = _read_smtp_port()
+        smtp_user = os.environ["SMTP_USER"]
+        smtp_password = os.environ["SMTP_PASSWORD"]
+        mail_from = os.environ["MAIL_FROM"]
 
         # ALLOWED_ORIGINS
         raw_origins = os.getenv(
@@ -140,6 +158,7 @@ class Settings:
             mail_from=mail_from,
             allowed_origins=allowed_origins,
             enable_docs=enable_docs,
+            log_level=_read_log_level(),
             frontend_base_url=frontend_base_url,
             rate_limit_window_seconds=_read_limit("RATE_LIMIT_WINDOW_SECONDS", 900),
             login_rate_limit_per_user=_read_limit("LOGIN_RATE_LIMIT_PER_USER", 5),

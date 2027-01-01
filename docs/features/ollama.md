@@ -24,7 +24,7 @@ Ollama muss während der Generierung laufen, Docker startet es nicht mit. Weiter
 
 Das Backend erreicht Ollama über `http://host.docker.internal:11434`, weil `localhost` im Container der Container selbst ist. Docker Desktop kennt diesen Namen von sich aus. Unter Linux muss `OLLAMA_BASE_URL` auf eine Adresse zeigen, unter der Ollama aus dem Container erreichbar ist.
 
-`docker-compose.prod.yml` unterstützt Ollama derzeit nicht.
+Im Produktions-Setup gelten dieselben Variablen.
 
 ## Modell auswählen
 

@@ -1,4 +1,3 @@
-version: "3.8"
 services:
   db:
     image: postgres:15
@@ -22,16 +21,22 @@ services:
       dockerfile: Dockerfile.prod
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
-      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL_NAME: ${OPENAI_MODEL_NAME:-gpt-4o}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
       QUESTION_BATCH_SIZE: ${QUESTION_BATCH_SIZE-30}
       QUESTION_BATCH_CONCURRENCY: ${QUESTION_BATCH_CONCURRENCY-3}
       SLIDE_BATCH_SIZE: ${SLIDE_BATCH_SIZE-15}
+      OLLAMA_ENABLED: ${OLLAMA_ENABLED:-false}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODELS: ${OLLAMA_MODELS:-qwen3:8b}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-120}
+      EVALUATION_EMBEDDING_MODEL: ${EVALUATION_EMBEDDING_MODEL:-nomic-embed-text}
+      EVALUATION_MATCH_THRESHOLD: ${EVALUATION_MATCH_THRESHOLD:-0.80}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       SMTP_HOST: ${SMTP_HOST}
-      SMTP_PORT: ${SMTP_PORT}
+      SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER}
       SMTP_PASSWORD: ${SMTP_PASSWORD}
       MAIL_FROM: ${MAIL_FROM}
@@ -49,6 +54,7 @@ services:
       # Anfragen kommen über nginx, das X-Real-IP setzt
       TRUST_PROXY_HEADERS: "true"
       ENABLE_DOCS: ${ENABLE_DOCS:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
     depends_on:
       db:
         condition: service_healthy
