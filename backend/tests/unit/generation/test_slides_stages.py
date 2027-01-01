@@ -469,3 +469,28 @@ async def test_empty_body_text_does_not_turn_a_title_slide_into_freetext():
     )
 
     assert "body_text" not in result[0]
+
+
+@pytest.mark.parametrize("language", ["de", "en"])
+async def test_improve_compares_with_earlier_slides_but_returns_only_its_own(language):
+    earlier = [{
+        "position": 1, "slide_type": "content", "layout": "bullets", "title": "Indizes",
+        "bullets": ["Indizes beschleunigen Suchen"], "examples": [], "notes": "Nur für die Lehrperson",
+    }]
+    own = [{
+        "position": 2, "slide_type": "closing", "title": "Zusammenfassung",
+        "bullets": ["Tabellen strukturieren Daten", "Schlüssel verbinden Tabellen"], "examples": [],
+    }]
+    runner = FakeStageRunner([json.dumps(earlier + own)])
+
+    result = await slides_improve_service.generate_valid_improved_slides(
+        db=None, request_id=uuid4(), language=language, content_slides=own, earlier_slides=earlier, stage_runner=runner,
+    )
+
+    assert result == own
+    slides_raw = runner.calls[0].context["slides_raw"]
+    own_json, _, comparison = slides_raw.partition("\n\n")
+    assert json.loads(own_json) == own
+    assert comparison.startswith(slides_improve_service.EARLIER_SLIDES_NOTE[language])
+    assert "Indizes beschleunigen Suchen" in comparison
+    assert "Nur für die Lehrperson" not in comparison

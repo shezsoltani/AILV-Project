@@ -5,12 +5,10 @@ from sqlalchemy.orm import Session
 from ...models.generate_models import GenerateRequest
 from ...models.sql_models import (
     GenerationRequest as ORMGenerationRequest,
-    PromptEntry,
     GeneratedQuestion as ORMGeneratedQuestion,
     GeneratedSlide as ORMGeneratedSlide,
 )
 from ...persistence.generation_repo import create_generation_request_db, get_generation_request
-from ...persistence.prompt_repo import get_latest_prompt_by_stage
 from ...persistence.generated_questions_repo import store_generated_questions
 from ...persistence.slides_draft_repo import store_generated_slides
 
@@ -46,14 +44,6 @@ class SlidesGenerationPersistence(Protocol):
         existing_request_id: Optional[UUID] = None,
         slide_count: Optional[int] = None,
     ) -> ORMGenerationRequest: ...
-
-    def get_latest_prompt(
-        self,
-        db: Session,
-        *,
-        request_id: UUID,
-        stage: str,
-    ) -> Optional[PromptEntry]: ...
 
     def store_slides(
         self,
@@ -116,15 +106,6 @@ class SqlSlidesGenerationPersistence:
             request_type="slides",
             slide_count=slide_count,
         )
-
-    def get_latest_prompt(
-        self,
-        db: Session,
-        *,
-        request_id: UUID,
-        stage: str,
-    ) -> Optional[PromptEntry]:
-        return get_latest_prompt_by_stage(db=db, request_id=request_id, stage=stage)
 
     def store_slides(
         self,

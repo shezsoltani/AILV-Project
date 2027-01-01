@@ -12,7 +12,6 @@ from app.services.generation import orchestrator, slides_orchestrator
 from fakes.fake_generation_persistence import (
     FakeQuestionGenerationPersistence,
     FakeSlidesGenerationPersistence,
-    PromptLookupCall,
 )
 
 SKELETON = [{"id": "question-1", "type": "SHORT_ANSWER", "difficulty": "easy"}]
@@ -65,15 +64,20 @@ def stub_question_stages(monkeypatch):
 
 @pytest.fixture
 def stub_slides_stages(monkeypatch):
+    prompt_id = uuid4()
+
+    async def improve(*, on_prompt_used, **kwargs):
+        on_prompt_used(prompt_id)
+        return IMPROVED_SLIDES
+
     monkeypatch.setattr(
         slides_orchestrator, "generate_valid_slides_outline", AsyncMock(return_value=OUTLINE),
     )
     monkeypatch.setattr(
         slides_orchestrator, "generate_valid_slides_content", AsyncMock(return_value=SLIDES),
     )
-    monkeypatch.setattr(
-        slides_orchestrator, "generate_valid_improved_slides", AsyncMock(return_value=IMPROVED_SLIDES),
-    )
+    monkeypatch.setattr(slides_orchestrator, "generate_valid_improved_slides", improve)
+    return prompt_id
 
 
 def make_question_request(**overrides):
@@ -155,10 +159,9 @@ async def test_generate_slides_runs_with_fake_persistence_and_no_db(stub_slides_
     assert request_call.existing_request_id is None
     assert request_call.slide_count == req.slide_count
 
-    assert fake.prompt_lookup_calls == [PromptLookupCall(fake.request.id, "SLIDES_IMPROVE")]
-
     assert len(fake.store_calls) == 1
     store_call = fake.store_calls[0]
+    assert store_call.prompt_id == stub_slides_stages
     assert store_call.stage == "SLIDES_IMPROVE"
     assert store_call.slides == IMPROVED_SLIDES
 
@@ -175,13 +178,11 @@ async def test_generate_slides_reuses_existing_request_id(stub_slides_stages):
     assert fake.request_calls[0].existing_request_id == existing_id
 
 
-async def test_generate_slides_raises_when_no_improve_prompt_found(stub_slides_stages):
-    class NoPromptPersistence(FakeSlidesGenerationPersistence):
-        def get_latest_prompt(self, db, *, request_id, stage):
-            self.prompt_lookup_calls.append(PromptLookupCall(request_id, stage))
-            return None
-
-    fake = NoPromptPersistence()
+async def test_generate_slides_raises_when_no_improve_prompt_found(stub_slides_stages, monkeypatch):
+    monkeypatch.setattr(
+        slides_orchestrator, "generate_valid_improved_slides", AsyncMock(return_value=IMPROVED_SLIDES),
+    )
+    fake = FakeSlidesGenerationPersistence()
 
     with pytest.raises(PromptStateError):
         await slides_orchestrator.generate_slides(

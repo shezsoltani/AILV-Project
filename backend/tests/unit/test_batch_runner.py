@@ -71,6 +71,7 @@ def test_batch_settings_default_and_override(monkeypatch):
     ("QUESTION_BATCH_SIZE", 50),
     ("SLIDE_BATCH_SIZE", 30),
     ("QUESTION_BATCH_CONCURRENCY", 10),
+    ("SLIDE_BATCH_CONCURRENCY", 10),
 ])
 @pytest.mark.parametrize("value", ["", "abc", "1.5", "0", "-1", "51"])
 def test_invalid_batch_settings_fail_at_startup(monkeypatch, name, maximum, value):
@@ -294,7 +295,11 @@ async def _run_slide_batches(slide_count, monkeypatch, slide_batch_io, *, batch_
     assert [[slide["position"] for slide in call.slides] for call in persistence.store_calls] == [
         [slide["position"] for slide in chunk] for chunk in chunks
     ]
-    progress.assert_progress([33] + [66, 100] * len(chunks))
+    if len(chunks) == 1:
+        progress.assert_progress([33, 66, 100])
+    else:
+        # Nach jedem fertigen Batch beginnt in der Anzeige der nächste Teil bei 0.
+        progress.assert_progress([100] + [66, 0] * (len(chunks) - 1) + [66, 100])
     assert runner.calls[0].custom_prompt == custom_outline
     assert runner.calls[0].context["slide_count"] == slide_count
 
@@ -312,17 +317,20 @@ async def _run_slide_batches(slide_count, monkeypatch, slide_batch_io, *, batch_
     assert [call.stage for call in runner.calls] == expected_stages
 
     status_updates = [call.kwargs for call in update_job.call_args_list]
-    assert [fields["batch_current"] for fields in status_updates if "batch_current" in fields] == [
-        *range(1, len(chunks) + 1)
+    # Bei mehreren Batches ist die Gliederung ein eigener Teil.
+    part_total = len(chunks) + 1 if len(chunks) > 1 else 1
+    assert {fields["batch_total"] for fields in status_updates} == {part_total}
+    assert [fields["stage_label"] for fields in status_updates if "stage_label" in fields and not fields.get("batch_retrying")] == [
+        "Gliederung wird erstellt", *["Folieninhalte werden generiert"] * len(chunks)
     ]
-    assert [fields["stage_label"] for fields in status_updates if "batch_current" in fields] == [
-        "Gliederung wird erstellt", *["Folieninhalte werden generiert"] * (len(chunks) - 1)
-    ]
-    retry_updates = [fields for fields in status_updates if fields.get("batch_retrying")]
+    overall = [(fields["batch_current"] - 1) * 100 + fields["progress"] for fields in status_updates]
+    assert overall == sorted(overall)
+    assert (overall[0], overall[-1]) == (0, part_total * 100)
+    retry_updates = [fields for fields in status_updates if "fehlgeschlagen" in fields.get("stage_label", "")]
     assert len(retry_updates) == int(retry_last)
     if retry_last:
         assert retry_updates[0]["progress"] == 0
-        assert "Teil 2 von 2" in retry_updates[0]["stage_label"]
+        assert "Teil 3 von 3" in retry_updates[0]["stage_label"]
     assert status_updates[-1]["batch_retrying"] is False
     assert status_updates[-1]["result_data"]["slides"] == slides
 
@@ -493,3 +501,84 @@ async def test_failure_or_cancellation_stops_the_other_batches(question_batches,
         await asyncio.wait_for(question_batches(generate, count=25), timeout=5)
 
     assert stopped == [10, 10]
+
+
+@pytest.fixture
+def slide_batches(monkeypatch):
+    """Startet run_slide_batches mit Batches zu je 10 Folien; generate ersetzt generate_slides."""
+    monkeypatch.setattr(batch_runner.settings, "slide_batch_size", 10)
+    monkeypatch.setattr(batch_runner, "create_provider", Mock())
+    monkeypatch.setattr(batch_runner, "update_job", Mock())
+
+    async def run(generate, *, slide_count, concurrency=3, provider="openai"):
+        outline = [{"position": position} for position in range(1, slide_count + 1)]
+        monkeypatch.setattr(batch_runner.settings, "slide_batch_concurrency", concurrency)
+        monkeypatch.setattr(batch_runner, "generate_slides_outline", AsyncMock(return_value=outline))
+        monkeypatch.setattr(batch_runner, "generate_slides", generate)
+        slides, _ = await asyncio.wait_for(batch_runner.run_slide_batches(
+            uuid4(), SlidesGenerateRequest(topic="Datenbanken", slide_count=slide_count, provider=provider),
+            uuid4(), db=Mock(), on_progress=Mock(), existing_request_id=uuid4(),
+        ), timeout=5)
+        return slides
+
+    return run
+
+
+def _slide_response(slides):
+    return Mock(slides=[Mock(model_dump=Mock(return_value=slide)) for slide in slides])
+
+
+@pytest.mark.parametrize(("provider", "concurrency", "expected"), [
+    ("openai", 3, 3), ("openai", 1, 1), ("openai", 10, 5), ("ollama", 3, 1),
+])
+async def test_slide_batches_run_in_parallel_and_compare_with_earlier_slides(
+    slide_batches, provider, concurrency, expected,
+):
+    active = most_active = 0
+    earlier_positions = {}
+
+    async def generate(req, db, *, outline, get_earlier_slides, **kwargs):
+        nonlocal active, most_active
+        active += 1
+        most_active = max(most_active, active)
+        # Spätere Batches sind früher fertig und müssen trotzdem auf die vorderen warten.
+        await asyncio.sleep(0.01 / outline[0]["position"])
+        earlier = await get_earlier_slides(outline)
+        earlier_positions[outline[0]["position"]] = [slide["position"] for slide in earlier]
+        active -= 1
+        return _slide_response(outline)
+
+    slides = await slide_batches(generate, slide_count=50, concurrency=concurrency, provider=provider)
+
+    assert most_active == expected
+    assert earlier_positions == {start: list(range(1, start)) for start in (1, 11, 21, 31, 41)}
+    assert [slide["position"] for slide in slides] == list(range(1, 51))
+
+
+async def test_later_slide_batch_waits_for_the_retry_of_an_earlier_one(slide_batches):
+    calls = []
+
+    async def generate(req, db, *, outline, get_earlier_slides, **kwargs):
+        first = outline[0]["position"]
+        calls.append(first)
+        if calls == [1]:
+            raise RuntimeError("Geplanter Fehler")
+        earlier = await get_earlier_slides([{**slide, "version": calls.count(first)} for slide in outline])
+        return _slide_response([{**slide, "earlier": len(earlier)} for slide in outline])
+
+    slides = await slide_batches(generate, slide_count=20)
+
+    assert sorted(calls) == [1, 1, 11]
+    assert [slide["earlier"] for slide in slides] == [0] * 10 + [10] * 10
+
+
+async def test_failed_slide_batch_stops_batches_waiting_for_it(slide_batches):
+    async def generate(req, db, *, outline, get_earlier_slides, **kwargs):
+        if outline[0]["position"] == 1:
+            await asyncio.sleep(0)
+            raise RuntimeError("Geplanter Fehler")
+        await get_earlier_slides(outline)
+        raise AssertionError("Der zweite Batch darf ohne den ersten nicht weiterlaufen")
+
+    with pytest.raises(batch_runner.BatchFailedError, match="Batch 1 von 2"):
+        await slide_batches(generate, slide_count=20)

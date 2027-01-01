@@ -6,6 +6,7 @@ import openai
 import pytest
 
 from app.core.exceptions import LLMAPIError
+from app.services import llm_client
 from app.services.llm_client import OpenAILLMProvider
 
 REQUEST = httpx.Request("POST", "https://ki.invalid/v1/chat/completions")
@@ -77,3 +78,34 @@ async def test_reasoning_is_reduced_where_the_model_allows_it(model, extra_body)
     assert await provider.complete("Prompt") == "Antwort"
 
     assert create.await_args.kwargs["extra_body"] == extra_body
+
+
+def _rate_limit_error(retry_delay):
+    return openai.RateLimitError(
+        f"Error code: 429 - [{{'retryDelay': '{retry_delay}'}}]",
+        response=httpx.Response(429, request=REQUEST), body=None,
+    )
+
+
+@pytest.mark.parametrize(("errors", "expected_waits", "succeeds"), [
+    ([_rate_limit_error("27s")], [28], True),
+    ([_rate_limit_error("27s"), _rate_limit_error("5s")], [28, 6], True),
+    ([_rate_limit_error("27s")] * 3, [28, 28], False),
+    ([_rate_limit_error("50788s")], [], False),
+])
+async def test_short_rate_limits_are_waited_out(monkeypatch, errors, expected_waits, succeeds):
+    answer = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="Antwort"))])
+    provider = OpenAILLMProvider(model="test-modell")
+    create = AsyncMock(side_effect=[*errors, answer])
+    provider._client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    sleep = AsyncMock()
+    monkeypatch.setattr(llm_client.asyncio, "sleep", sleep)
+
+    if succeeds:
+        assert await provider.complete("Prompt") == "Antwort"
+    else:
+        with pytest.raises(LLMAPIError) as caught:
+            await provider.complete("Prompt")
+        assert "Anfragelimit" in caught.value.message
+
+    assert [call.args[0] for call in sleep.await_args_list] == expected_waits

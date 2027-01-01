@@ -83,6 +83,7 @@ class Settings:
     question_batch_size: int = 30
     question_batch_concurrency: int = 3
     slide_batch_size: int = 15
+    slide_batch_concurrency: int = 3
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -158,6 +159,7 @@ class Settings:
             question_batch_size=_read_batch_size("QUESTION_BATCH_SIZE", 30, 50),
             question_batch_concurrency=_read_batch_size("QUESTION_BATCH_CONCURRENCY", 3, 10),
             slide_batch_size=_read_batch_size("SLIDE_BATCH_SIZE", 15, 30),
+            slide_batch_concurrency=_read_batch_size("SLIDE_BATCH_CONCURRENCY", 3, 10),
             evaluation_embedding_model=(
                 os.getenv("EVALUATION_EMBEDDING_MODEL", "").strip() or "nomic-embed-text"
             ),

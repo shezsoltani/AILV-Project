@@ -1,6 +1,6 @@
 from sqlalchemy.orm import Session
 from uuid import UUID
-from typing import Callable, Optional
+from typing import Awaitable, Callable, Optional
 
 from ...models.slides_models import (
     FREETEXT_MAX_WORDS,
@@ -68,7 +68,9 @@ async def generate_slides(
     *,
     outline: list[dict] | None = None,
     full_outline: list[dict] | None = None,
+    get_earlier_slides: Callable[[list[dict]], Awaitable[list[dict]]] | None = None,
 ) -> SlidesGenerateResponse:
+    """get_earlier_slides bekommt die Inhalte dieses Batches und liefert die Folien davor, zum Abgleich."""
     persistence = persistence or SqlSlidesGenerationPersistence()
     # Gewählter Anbieter (OpenAI oder Ollama) für alle drei Stufen.
     llm_provider = llm_provider or create_provider(req)
@@ -117,6 +119,13 @@ async def generate_slides(
     if on_progress:
         on_progress(66, "Folieninhalte werden generiert")
 
+    earlier_slides = await get_earlier_slides(content) if get_earlier_slides else []
+    improve_prompt_id = None
+
+    def record_improve_prompt(prompt_id: UUID) -> None:
+        nonlocal improve_prompt_id
+        improve_prompt_id = prompt_id
+
     improved = await generate_valid_improved_slides(
         db=db,
         request_id=db_req.id,
@@ -127,21 +136,19 @@ async def generate_slides(
         custom_prompt=cp.get("SLIDES_IMPROVE"),
         stage_runner=stage_runner,
         llm_provider=llm_provider,
+        earlier_slides=earlier_slides,
+        on_prompt_used=record_improve_prompt,
     )
     if on_progress:
         on_progress(100, "Folien werden optimiert")
 
-    improve_prompt = persistence.get_latest_prompt(
-        db, request_id=db_req.id, stage="SLIDES_IMPROVE",
-    )
-
-    if not improve_prompt:
-        raise PromptStateError("No SLIDES_IMPROVE prompt found for request.")
+    if improve_prompt_id is None:
+        raise PromptStateError("No SLIDES_IMPROVE prompt ID returned for this batch")
 
     stored_slides = persistence.store_slides(
         db,
         request_id=db_req.id,
-        prompt_id=improve_prompt.id,
+        prompt_id=improve_prompt_id,
         stage="SLIDES_IMPROVE",
         slides=improved,
     )
