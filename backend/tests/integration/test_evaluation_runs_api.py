@@ -435,7 +435,7 @@ async def test_cancelled_before_start_does_nothing(
 
 
 async def test_missing_template_fails_whole_run(
-    client, db_session, db_session_factory, two_users, started,
+    client, db_session, db_session_factory, two_users, started, caplog,
 ):
     owner = two_users[0]
     test_set = _import(client, owner["headers"])
@@ -450,6 +450,7 @@ async def test_missing_template_fails_whole_run(
     job = db_session.get(Job, body["job_id"])
     assert job.status == "failed"
     assert "EVAL_ANSWER" in job.error_message
+    assert f"Job {job.id} failed" in caplog.text and "Traceback" in caplog.text
 
 
 async def test_deleting_test_set_during_run_fails_job_cleanly(
