@@ -1,10 +1,21 @@
+# Die Links aus den E-Mails enthalten ein Token, es darf auch bei Fehlern nicht im Log stehen.
+{
+	log {
+		format filter {
+			request>uri query {
+				delete token
+			}
+		}
+	}
+}
+
 # Nimmt Anfragen von außen an. Bei https:// holt und erneuert Caddy das Zertifikat selbst.
 {$FRONTEND_BASE_URL} {
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
-		Referrer-Policy "same-origin"
+		Referrer-Policy "no-referrer"
 	}
 	reverse_proxy frontend:80
 }
