@@ -40,3 +40,7 @@ def split_sub_point(text: str) -> tuple[str, bool]:
 # Eine Formel zählt wie eine kurze Aussage, egal wie lang ihr LaTeX ist.
 def count_words(text: str) -> int:
     return len(FORMULA_PATTERN.sub(" x x x ", text).split())
+
+
+def count_characters(text: str) -> int:
+    return len(FORMULA_PATTERN.sub(" x x x ", text))

@@ -299,6 +299,16 @@ class TestTeachingSlides:
         assert slide.placeholders[1].text == "Nutzt einen Index"
         assert box.top + box.height <= slide.placeholders[1].top
 
+    @pytest.mark.parametrize("fields", [
+        {"layout": "definition", "body_text": "Ein Index ist eine sortierte Zusatzstruktur. " * 9},
+        {"layout": "code", "body_text": "\n".join(["print(1)"] * 15)},
+    ])
+    def test_text_above_the_points_shrinks_when_there_are_many(self, fields):
+        few = self._slide(**fields, bullets=["Nutzt einen Index"])
+        many = self._slide(**fields, bullets=["Nutzt einen Index", "- Kostet zusätzlichen Speicher"] * 4)
+        assert many.placeholders[1].top < few.placeholders[1].top
+        assert many.placeholders[1].height > few.placeholders[1].height
+
     def test_discussion_is_centered_and_separates_its_parts(self):
         text = "Zeit: 10 Minuten\n\nDiskutieren Sie in Gruppen:\nWann lohnt sich ein Index?\n\nStellen Sie Ihre Ergebnisse vor."
         slide = self._slide(layout="discussion", body_text=text, bullets=[])

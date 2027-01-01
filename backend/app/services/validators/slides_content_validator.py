@@ -6,7 +6,7 @@ from ...models.slides_models import (
     FREETEXT_MAX_WORDS,
     FREETEXT_MIN_WORDS,
 )
-from ..slide_text import count_words, split_sub_point
+from ..slide_text import count_characters, count_words, split_sub_point
 
 PLACEHOLDER_STRINGS = {"...", "placeholder", "tbd", "todo", "lorem ipsum"}
 
@@ -20,6 +20,8 @@ MAX_NOTES_WORDS = 250
 MAX_CODE_LINES = 15
 MAX_CODE_LINE_LENGTH = 80
 MAX_EXAMPLE_WORDS = 60
+# Mehr passt auch in der kleinsten Schrift des PowerPoint-Exports nicht sicher über die Fußzeile.
+MAX_SLIDE_CHARACTERS = 1000
 
 
 class LayoutRule(NamedTuple):
@@ -145,6 +147,15 @@ def _validate_code(code: str, position: int, error_cls: type[Exception]) -> None
         )
 
 
+def _validate_total_text(texts: list[str], position: int, error_cls: type[Exception]) -> None:
+    characters = sum(count_characters(text) for text in texts)
+    if characters > MAX_SLIDE_CHARACTERS:
+        raise error_cls(
+            f"Slide at position {position} has {characters} characters of text (max. {MAX_SLIDE_CHARACTERS}). "
+            f"Shorten the points or move details into 'notes'."
+        )
+
+
 def _validate_notes(notes: object, position: int, required: bool, error_cls: type[Exception]) -> None:
     if notes is None and not required:
         return
@@ -219,6 +230,11 @@ def validate_slide_fields(
         words = count_words(example)
         if words > MAX_EXAMPLE_WORDS:
             raise error_cls(f"Slide at position {position}: example has {words} words (max. {MAX_EXAMPLE_WORDS}).")
+
+    if slide_type == "content" and not is_freetext:
+        shows_body_text = layout not in (None, "code") and LAYOUT_RULES[layout].has_text
+        body_texts = [item["body_text"]] if shows_body_text else []
+        _validate_total_text([*body_texts, *bullets, *examples], position, error_cls)
 
     _validate_notes(item.get("notes"), position, layout is not None, error_cls)
 

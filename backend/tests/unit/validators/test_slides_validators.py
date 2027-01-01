@@ -534,6 +534,17 @@ def test_both_stages_reject_content_that_does_not_fit_the_layout(layout, changes
         validate_slides_improve([slide], [{**original, "layout": layout, "bullets": bullets}])
 
 
+@pytest.mark.parametrize("layout", ["bullets", "definition"])
+def test_total_text_of_a_slide_is_limited(layout):
+    slide = {**_layout_slide(layout), "bullets": ["Verwaltungsaufwand " * 15] * 4, "examples": []}
+    outline = [{key: slide[key] for key in ("position", "slide_type", "title")} | {"layout": layout}]
+    with pytest.raises(SlidesContentValidationError, match="characters of text"):
+        validate_slides_content([slide], outline)
+
+    slide["bullets"] = ["Verwaltungsaufwand " * 8] * 4
+    validate_slides_content([slide], outline)
+
+
 def test_sub_points_fill_a_slide_without_counting_as_main_points():
     bullets = ["Vorteile", "- Sucht schnell", "- Sortiert", "Nachteile", "- Kostet Speicher", "Bremst jedes Schreiben"]
     slide = {**_layout_slide("bullets"), "bullets": bullets}

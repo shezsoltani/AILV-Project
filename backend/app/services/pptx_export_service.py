@@ -79,6 +79,10 @@ _CODE_FONT = "Consolas"
 _CODE_CHAR_WIDTH = 0.55
 _CODE_SIZES = (20, 18, 16, 14, 12, 11, 10)
 _MAX_CODE_HEIGHT = 3.6
+_MAX_PANEL_HEIGHT = 3.0
+_MIN_PANEL_HEIGHT = 1.0
+# So groß sollen Punkte unter einem Textfeld mindestens bleiben
+_MIN_SIZE_BELOW_PANEL = 14
 
 
 # Für die Größe zählt, was zu sehen ist: ohne LaTeX-Befehle, bei Brüchen nur etwa die Hälfte.
@@ -352,9 +356,11 @@ def _render_content(prs: Any, data: dict[str, Any]) -> Any:
         _add_rows(slide, layout, [split_sub_point(bullet)[0] for bullet in bullets], top, _add_example_box(slide, examples))
     elif layout in ("definition", "example") and body_text:
         fill = _COLORS[0 if layout == "definition" else 1][1]
-        _fill_body(slide, _add_text_panel(slide, body_text, fill), "", bullets, examples)
+        max_height = min(_MAX_PANEL_HEIGHT, _get_height_above(bullets, examples))
+        _fill_body(slide, _add_text_panel(slide, body_text, fill, max_height), "", bullets, examples)
     elif layout == "code":
-        _fill_body(slide, _add_code(slide, body_text), "", bullets, examples)
+        max_height = min(_MAX_CODE_HEIGHT, _get_height_above(bullets, examples))
+        _fill_body(slide, _add_code(slide, body_text, max_height), "", bullets, examples)
     elif layout is None and body_text:
         # Freitextfolien zeigen keine Stichpunkte.
         _fill_body(slide, _BODY_TOP, body_text, [], examples)
@@ -411,14 +417,21 @@ def _fill_body(
             tf.paragraphs[-1].space_before = Pt(_PARAGRAPH_SPACING)
 
 
-def _add_code(slide: Any, code: str) -> float:
+# Ein Textfeld oder Code darf den Punkten darunter nicht den Platz nehmen.
+def _get_height_above(bullets: list[str], examples: list[str]) -> float:
+    texts = bullets + [f"Bsp.: {example}" for example in examples]
+    needed = _text_height(texts, _MIN_SIZE_BELOW_PANEL, _WIDTH - 0.5) + 0.3 if texts else 0
+    return max(_MIN_PANEL_HEIGHT, _BODY_BOTTOM - _BODY_TOP - _GAP - 0.5 - needed)
+
+
+def _add_code(slide: Any, code: str, max_height: float) -> float:
     lines = code.strip("\n").expandtabs(4).split("\n")
     longest = max(map(len, lines))
     size = next(
         (
             size for size in _CODE_SIZES
             if longest * size * _CODE_CHAR_WIDTH / 72 <= _WIDTH - 0.6
-            and len(lines) * size * _LINE_HEIGHT / 72 <= _MAX_CODE_HEIGHT - 0.4
+            and len(lines) * size * _LINE_HEIGHT / 72 <= max_height - 0.4
         ),
         _CODE_SIZES[-1],
     )
@@ -435,11 +448,12 @@ def _add_code(slide: Any, code: str) -> float:
     return _BODY_TOP + height + _GAP
 
 
-def _add_text_panel(slide: Any, text: str, fill: RGBColor | None) -> float:
+def _add_text_panel(
+    slide: Any, text: str, fill: RGBColor | None, max_height: float = _MAX_PANEL_HEIGHT,
+) -> float:
     lines = [line for line in text.split("\n") if line.strip()]
     padding = 0.25 if fill else 0
     width = _WIDTH - 2 * padding - 0.2
-    max_height = 3.0
     size = _fit_size(lines, _BODY_SIZES, width, max_height)
     height = min(_text_height(lines, size, width), max_height) + 2 * padding
     box = slide.shapes.add_textbox(*(Inches(v) for v in (_LEFT, _BODY_TOP, _WIDTH, height)))

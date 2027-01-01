@@ -6,7 +6,7 @@ import pytest
 
 from app.core.exceptions import LLMJSONError
 from app.services.json_utils import parse_json_with_formulas
-from app.services.slide_text import count_words, split_formulas
+from app.services.slide_text import count_characters, count_words, split_formulas
 
 
 def test_formula_is_separated_from_text():
@@ -60,3 +60,7 @@ def test_formula_without_dollar_signs_is_recognised(text):
 @pytest.mark.parametrize("text", [r"C:\log\in", r"\d+\w", r"Der Befehl \frac setzt einen Bruch"])
 def test_text_with_backslash_is_no_formula(text):
     assert split_formulas(text) == [(text, False)]
+
+
+def test_long_latex_counts_as_few_characters():
+    assert count_characters(r"Es gilt $\frac{a}{b} = \frac{c}{d}$") == len("Es gilt  x x x ")
